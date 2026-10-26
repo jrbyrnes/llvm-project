@@ -17,13 +17,16 @@
 #include "GCNSubtarget.h"
 #include "MCTargetDesc/AMDGPUInstPrinter.h"
 #include "SIMachineFunctionInfo.h"
+#include "llvm/ADT/SetVector.h"
 #include "llvm/CodeGen/LiveIntervals.h"
 #include "llvm/CodeGen/LiveRegUnits.h"
 #include "llvm/CodeGen/MachineDominators.h"
 #include "llvm/CodeGen/MachineFrameInfo.h"
 #include "llvm/CodeGen/RegisterScavenging.h"
 #include "llvm/Support/Debug.h"
+#include "llvm/Support/ErrorHandling.h"
 #include "llvm/Support/raw_ostream.h"
+#include <cmath>
 
 #define DEBUG_TYPE "amdgpu-si-register-info"
 
@@ -54,6 +57,21 @@ static cl::opt<unsigned> StressAGPRLimit(
 static cl::opt<unsigned> StressSGPRLimit(
     "amdgpu-stress-sgpr", cl::Hidden, cl::init(0),
     cl::desc("Limit SGPRs to N registers by reserving the rest"));
+
+static cl::opt<float> LoopCarriedAccSpillWeightScale(
+    "amdgpu-loop-carried-acc-spill-weight-scale", cl::Hidden, cl::init(10.0f),
+    cl::desc("Scale the spill weight of loop-carried WMMA accumulators by "
+             "this factor"),
+    cl::callback([](const float &Scale) {
+      if (!std::isfinite(Scale) || Scale < 1.0f)
+        reportFatalUsageError("amdgpu-loop-carried-acc-spill-weight-scale "
+                              "must be a finite number of at least 1");
+    }));
+
+static bool isLoopCarriedAcc(Register VirtReg, const MachineFunction &MF) {
+  return MF.getInfo<SIMachineFunctionInfo>()->checkFlag(
+      VirtReg, AMDGPU::VirtRegFlag::LOOP_CARRIED_ACC);
+}
 
 std::array<std::vector<int16_t>, 32> SIRegisterInfo::RegSplitParts;
 std::array<std::array<uint16_t, 32>, 9> SIRegisterInfo::SubRegFromChannelTable;
@@ -4329,9 +4347,32 @@ bool SIRegisterInfo::getRegAllocationHints(Register VirtReg,
     }
     return false;
   }
-  default:
-    return TargetRegisterInfo::getRegAllocationHints(VirtReg, Order, Hints, MF,
-                                                     VRM);
+  default: {
+    bool HardHints = TargetRegisterInfo::getRegAllocationHints(VirtReg, Order,
+                                                               Hints, MF, VRM);
+    // A loop-carried accumulator's weight lets it hold its register, so keep
+    // it out of v0-v255 where it would starve operands that cannot go higher,
+    // such as WMMA scales. Copy hints into v0-v255 are only tried after every
+    // register above v255.
+    if (!HardHints && isLoopCarriedAcc(VirtReg, MF)) {
+      auto IsAboveLo256 = [&](MCPhysReg PhysReg) {
+        MCRegister First = getSubReg(PhysReg, AMDGPU::sub0);
+        if (!First)
+          First = PhysReg;
+        return !AMDGPU::VGPR_32_Lo256RegClass.contains(First);
+      };
+      SmallSetVector<MCPhysReg, 16> NewHints;
+      for (MCPhysReg PhysReg : Hints)
+        if (IsAboveLo256(PhysReg))
+          NewHints.insert(PhysReg);
+      for (MCPhysReg PhysReg : Order)
+        if (IsAboveLo256(PhysReg) && !MRI.isReserved(PhysReg))
+          NewHints.insert(PhysReg);
+      NewHints.insert_range(Hints);
+      Hints.assign(NewHints.begin(), NewHints.end());
+    }
+    return HardHints;
+  }
   }
 }
 
@@ -4668,5 +4709,19 @@ SIRegisterInfo::getVRegFlagsOfReg(Register Reg,
   const SIMachineFunctionInfo *FuncInfo = MF.getInfo<SIMachineFunctionInfo>();
   if (FuncInfo->checkFlag(Reg, AMDGPU::VirtRegFlag::WWM_REG))
     RegFlags.push_back("WWM_REG");
+  if (FuncInfo->checkFlag(Reg, AMDGPU::VirtRegFlag::LOOP_CARRIED_ACC))
+    RegFlags.push_back("LOOP_CARRIED_ACC");
   return RegFlags;
+}
+
+float SIRegisterInfo::getVirtRegSpillWeightScaleFactor(
+    Register VirtReg, const MachineFunction &MF) const {
+  float Factor =
+      TargetRegisterInfo::getVirtRegSpillWeightScaleFactor(VirtReg, MF);
+  // A loop-carried accumulator is live across the whole loop, so normalizing
+  // its weight by size makes it look like the cheapest thing to evict. Its
+  // reloads, however, land right before the WMMA that consumes them.
+  if (isLoopCarriedAcc(VirtReg, MF))
+    Factor *= LoopCarriedAccSpillWeightScale;
+  return Factor;
 }
