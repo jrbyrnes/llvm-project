@@ -1,6 +1,7 @@
 ; RUN: llc -mtriple=amdgpu12.50 -stop-after=amdgpu-pre-ra-optimizations < %s | FileCheck %s --check-prefix=FLAGS
 ; RUN: llc -mtriple=amdgpu12.50 < %s | FileCheck %s --check-prefix=ON
 ; RUN: llc -mtriple=amdgpu12.50 -amdgpu-loop-carried-acc=0 < %s | FileCheck %s --check-prefix=OFF
+; RUN: llc -mtriple=amdgpu12.50 -amdgpu-stress-vgpr=40 -amdgpu-loop-carried-acc-spill-weight-scale=1e38 < %s | FileCheck %s --check-prefix=HUGE
 
 ; WMMA accumulators carried around a loop that needs more than v0-v255 are
 ; flagged, so the allocator weights them up and keeps them above v255.
@@ -26,6 +27,14 @@
 ; OFF-LABEL:   carried_high_pressure:
 ; OFF-COUNT-4: v_wmma_f32_16x16x32_f16 v[{{[0-9]+:[0-9]+}}], v[{{[0-9]+:[0-9]+}}] /*v[{{[0-9]+:[0-9]+}}]*/, v[{{[0-9]+:[0-9]+}}] /*v[{{[0-9]+:[0-9]+}}]*/, v[{{[0-9]+:[0-9]+}}]{{$}}
 ; OFF-LABEL:   .Lfunc_end0:
+
+; With only 40 VGPRs the accumulators must spill. A scale that overflows the
+; unnormalized weight must not make them unspillable.
+; HUGE-LABEL: carried_high_pressure:
+; HUGE:       ; %loop
+; HUGE:       Folded Spill
+; HUGE:       v_wmma_f32_16x16x32_f16
+; HUGE-LABEL: .Lfunc_end0:
 
 define amdgpu_kernel void @carried_high_pressure(ptr addrspace(1) %in, ptr addrspace(1) %out, i32 %n) #0 {
 entry:

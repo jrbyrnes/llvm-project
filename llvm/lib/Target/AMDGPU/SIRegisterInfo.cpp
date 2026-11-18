@@ -73,6 +73,18 @@ static bool isLoopCarriedAcc(Register VirtReg, const MachineFunction &MF) {
       VirtReg, AMDGPU::VirtRegFlag::LOOP_CARRIED_ACC);
 }
 
+static BitVector getAllocatedAntiHintRegUnits(Register VirtReg,
+                                              const VirtRegMap &VRM,
+                                              const MachineRegisterInfo &MRI,
+                                              const SIRegisterInfo &TRI) {
+  BitVector Units(TRI.getNumRegUnits());
+  for (Register AntiHint : MRI.getRegAllocationAntiHints(VirtReg))
+    if (VRM.hasPhys(AntiHint))
+      for (MCRegUnit Unit : TRI.regunits(VRM.getPhys(AntiHint)))
+        Units.set(static_cast<unsigned>(Unit));
+  return Units;
+}
+
 std::array<std::vector<int16_t>, 32> SIRegisterInfo::RegSplitParts;
 std::array<std::array<uint16_t, 32>, 9> SIRegisterInfo::SubRegFromChannelTable;
 
@@ -4352,24 +4364,45 @@ bool SIRegisterInfo::getRegAllocationHints(Register VirtReg,
                                                                Hints, MF, VRM);
     // A loop-carried accumulator's weight lets it hold its register, so keep
     // it out of v0-v255 where it would starve operands that cannot go higher,
-    // such as WMMA scales. Copy hints into v0-v255 are only tried after every
-    // register above v255.
+    // such as WMMA scales. Copy hints into v0-v255 are only tried after the
+    // registers above v255 that fit the recorded occupancy; the rest of the
+    // order, low registers first, follows. The allocation order applies
+    // anti-hints only to registers that are not hints, so apply them to these
+    // hints here.
     if (!HardHints && isLoopCarriedAcc(VirtReg, MF)) {
+      const SIMachineFunctionInfo *MFI = MF.getInfo<SIMachineFunctionInfo>();
+      unsigned MaxVGPRs = ST.getMaxNumVGPRs(MFI->getOccupancy(),
+                                            MFI->getDynamicVGPRBlockSize());
       auto IsAboveLo256 = [&](MCPhysReg PhysReg) {
         MCRegister First = getSubReg(PhysReg, AMDGPU::sub0);
         if (!First)
           First = PhysReg;
         return !AMDGPU::VGPR_32_Lo256RegClass.contains(First);
       };
-      SmallSetVector<MCPhysReg, 16> NewHints;
+      auto IsSteerTarget = [&](MCPhysReg PhysReg) {
+        unsigned End = getHWRegIndex(PhysReg) +
+                       getRegSizeInBits(*getPhysRegBaseClass(PhysReg)) / 32;
+        return IsAboveLo256(PhysReg) && End <= MaxVGPRs;
+      };
+      SmallSetVector<MCPhysReg, 16> HighRegs;
       for (MCPhysReg PhysReg : Hints)
-        if (IsAboveLo256(PhysReg))
-          NewHints.insert(PhysReg);
+        if (IsSteerTarget(PhysReg))
+          HighRegs.insert(PhysReg);
       for (MCPhysReg PhysReg : Order)
-        if (IsAboveLo256(PhysReg) && !MRI.isReserved(PhysReg))
-          NewHints.insert(PhysReg);
-      NewHints.insert_range(Hints);
-      Hints.assign(NewHints.begin(), NewHints.end());
+        if (IsSteerTarget(PhysReg) && !MRI.isReserved(PhysReg))
+          HighRegs.insert(PhysReg);
+      SmallVector<MCPhysReg, 16> NewHints = HighRegs.takeVector();
+      if (VRM && Matrix) {
+        BitVector AntiHintedRegUnits =
+            getAllocatedAntiHintRegUnits(VirtReg, *VRM, MRI, *this);
+        if (AntiHintedRegUnits.any())
+          filterAndSortForAntiHintedRegs(VirtReg, NewHints, AntiHintedRegUnits,
+                                         MF, Matrix);
+      }
+      copy_if(Hints, std::back_inserter(NewHints),
+              [&](MCPhysReg PhysReg) { return !IsAboveLo256(PhysReg); });
+      Hints.clear();
+      Hints.insert_range(NewHints);
     }
     return HardHints;
   }
@@ -4469,16 +4502,17 @@ void SIRegisterInfo::filterAndSortForAntiHintedRegs(
   unsigned NumAGPRs = 0;
 
   assert(Matrix && "LiveRegMatrix required to compute occupancy");
-  assert(RegClassInfo && "RegClassInfo required to compute occupancy");
-  for (MCPhysReg Reg : RegClassInfo->getOrder(&AMDGPU::VGPR_32RegClass)) {
-    if (Matrix->isPhysRegUsed(Reg) ||
-        MRI.isPhysRegUsed(Reg, /*SkipRegMaskTest=*/true))
+  for (MCPhysReg Reg : AMDGPU::VGPR_32RegClass) {
+    if (!MRI.isReserved(Reg) &&
+        (Matrix->isPhysRegUsed(Reg) ||
+         MRI.isPhysRegUsed(Reg, /*SkipRegMaskTest=*/true)))
       NumVGPRs = std::max(NumVGPRs, getHWRegIndex(Reg) + 1);
   }
 
-  for (MCPhysReg Reg : RegClassInfo->getOrder(&AMDGPU::AGPR_32RegClass)) {
-    if (Matrix->isPhysRegUsed(Reg) ||
-        MRI.isPhysRegUsed(Reg, /*SkipRegMaskTest=*/true))
+  for (MCPhysReg Reg : AMDGPU::AGPR_32RegClass) {
+    if (!MRI.isReserved(Reg) &&
+        (Matrix->isPhysRegUsed(Reg) ||
+         MRI.isPhysRegUsed(Reg, /*SkipRegMaskTest=*/true)))
       NumAGPRs = std::max(NumAGPRs, getHWRegIndex(Reg) + 1);
   }
 

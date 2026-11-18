@@ -1,0 +1,96 @@
+# RUN: llc -mtriple=amdgpu12.50 -run-pass=greedy,virt-reg-rewriter -o - %s | FileCheck %s
+
+# Steering keeps both accumulators above v255, and the anti-hint still moves
+# whichever is allocated second off the other's registers.
+# CHECK-LABEL: name: steer_with_anti_hints
+# CHECK:       renamable $vgpr256_vgpr257_vgpr258_vgpr259_vgpr260_vgpr261_vgpr262_vgpr263 = IMPLICIT_DEF
+# CHECK:       renamable $vgpr264_vgpr265_vgpr266_vgpr267_vgpr268_vgpr269_vgpr270_vgpr271 = IMPLICIT_DEF
+
+# Without anti-hints, both accumulators take the first registers above v255.
+# CHECK-LABEL: name: steer_without_anti_hints
+# CHECK:       renamable $vgpr256_vgpr257_vgpr258_vgpr259_vgpr260_vgpr261_vgpr262_vgpr263 = IMPLICIT_DEF
+# CHECK:       renamable $vgpr256_vgpr257_vgpr258_vgpr259_vgpr260_vgpr261_vgpr262_vgpr263 = IMPLICIT_DEF
+
+# At occupancy 3 only v0-v335 keep occupancy. Steering uses v256-v335 when it
+# is free.
+# CHECK-LABEL: name: steer_within_occupancy
+# CHECK:       renamable $vgpr256_vgpr257_vgpr258_vgpr259_vgpr260_vgpr261_vgpr262_vgpr263 = IMPLICIT_DEF
+
+# When v256-v335 is taken, the accumulator falls back to v0-v255 rather than
+# going above v335.
+# CHECK-LABEL: name: steer_high_budget_taken
+# CHECK:       renamable $vgpr0_vgpr1_vgpr2_vgpr3_vgpr4_vgpr5_vgpr6_vgpr7 = IMPLICIT_DEF
+
+--- |
+  define amdgpu_kernel void @steer_with_anti_hints() #0 { ret void }
+  define amdgpu_kernel void @steer_without_anti_hints() #0 { ret void }
+  define amdgpu_kernel void @steer_within_occupancy() #0 { ret void }
+  define amdgpu_kernel void @steer_high_budget_taken() #0 { ret void }
+  attributes #0 = { "amdgpu-flat-work-group-size"="32,32" "amdgpu-waves-per-eu"="1,1" }
+...
+---
+name:            steer_with_anti_hints
+tracksRegLiveness: true
+registers:
+  - { id: 0, class: vreg_256_align2, flags: [ LOOP_CARRIED_ACC ], anti-hints: [ '%1' ] }
+  - { id: 1, class: vreg_256_align2, flags: [ LOOP_CARRIED_ACC ], anti-hints: [ '%0' ] }
+machineFunctionInfo:
+  isEntryFunction: true
+  occupancy: 1
+body:             |
+  bb.0:
+    %0:vreg_256_align2 = IMPLICIT_DEF
+    S_NOP 0, implicit %0
+    %1:vreg_256_align2 = IMPLICIT_DEF
+    S_NOP 0, implicit %1
+    S_ENDPGM 0
+...
+---
+name:            steer_without_anti_hints
+tracksRegLiveness: true
+registers:
+  - { id: 0, class: vreg_256_align2, flags: [ LOOP_CARRIED_ACC ] }
+  - { id: 1, class: vreg_256_align2, flags: [ LOOP_CARRIED_ACC ] }
+machineFunctionInfo:
+  isEntryFunction: true
+  occupancy: 1
+body:             |
+  bb.0:
+    %0:vreg_256_align2 = IMPLICIT_DEF
+    S_NOP 0, implicit %0
+    %1:vreg_256_align2 = IMPLICIT_DEF
+    S_NOP 0, implicit %1
+    S_ENDPGM 0
+...
+---
+name:            steer_within_occupancy
+tracksRegLiveness: true
+registers:
+  - { id: 0, class: vreg_256_align2, flags: [ LOOP_CARRIED_ACC ] }
+machineFunctionInfo:
+  isEntryFunction: true
+  occupancy: 3
+body:             |
+  bb.0:
+    %0:vreg_256_align2 = IMPLICIT_DEF
+    S_NOP 0, implicit %0
+    S_ENDPGM 0
+...
+---
+name:            steer_high_budget_taken
+tracksRegLiveness: true
+registers:
+  - { id: 0, class: vreg_256_align2, flags: [ LOOP_CARRIED_ACC ] }
+machineFunctionInfo:
+  isEntryFunction: true
+  occupancy: 3
+body:             |
+  bb.0:
+    $vgpr256_vgpr257_vgpr258_vgpr259_vgpr260_vgpr261_vgpr262_vgpr263_vgpr264_vgpr265_vgpr266_vgpr267_vgpr268_vgpr269_vgpr270_vgpr271_vgpr272_vgpr273_vgpr274_vgpr275_vgpr276_vgpr277_vgpr278_vgpr279_vgpr280_vgpr281_vgpr282_vgpr283_vgpr284_vgpr285_vgpr286_vgpr287 = IMPLICIT_DEF
+    $vgpr288_vgpr289_vgpr290_vgpr291_vgpr292_vgpr293_vgpr294_vgpr295_vgpr296_vgpr297_vgpr298_vgpr299_vgpr300_vgpr301_vgpr302_vgpr303_vgpr304_vgpr305_vgpr306_vgpr307_vgpr308_vgpr309_vgpr310_vgpr311_vgpr312_vgpr313_vgpr314_vgpr315_vgpr316_vgpr317_vgpr318_vgpr319 = IMPLICIT_DEF
+    $vgpr320_vgpr321_vgpr322_vgpr323_vgpr324_vgpr325_vgpr326_vgpr327_vgpr328_vgpr329_vgpr330_vgpr331_vgpr332_vgpr333_vgpr334_vgpr335 = IMPLICIT_DEF
+    %0:vreg_256_align2 = IMPLICIT_DEF
+    S_NOP 0, implicit %0
+    S_NOP 0, implicit $vgpr256_vgpr257_vgpr258_vgpr259_vgpr260_vgpr261_vgpr262_vgpr263_vgpr264_vgpr265_vgpr266_vgpr267_vgpr268_vgpr269_vgpr270_vgpr271_vgpr272_vgpr273_vgpr274_vgpr275_vgpr276_vgpr277_vgpr278_vgpr279_vgpr280_vgpr281_vgpr282_vgpr283_vgpr284_vgpr285_vgpr286_vgpr287, implicit $vgpr288_vgpr289_vgpr290_vgpr291_vgpr292_vgpr293_vgpr294_vgpr295_vgpr296_vgpr297_vgpr298_vgpr299_vgpr300_vgpr301_vgpr302_vgpr303_vgpr304_vgpr305_vgpr306_vgpr307_vgpr308_vgpr309_vgpr310_vgpr311_vgpr312_vgpr313_vgpr314_vgpr315_vgpr316_vgpr317_vgpr318_vgpr319, implicit $vgpr320_vgpr321_vgpr322_vgpr323_vgpr324_vgpr325_vgpr326_vgpr327_vgpr328_vgpr329_vgpr330_vgpr331_vgpr332_vgpr333_vgpr334_vgpr335
+    S_ENDPGM 0
+...

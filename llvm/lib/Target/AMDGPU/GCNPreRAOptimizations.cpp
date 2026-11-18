@@ -43,6 +43,7 @@
 #include "llvm/ADT/DenseSet.h"
 #include "llvm/ADT/MapVector.h"
 #include "llvm/ADT/SetVector.h"
+#include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/CodeGen/LiveIntervals.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
 #include "llvm/CodeGen/MachineLoopInfo.h"
@@ -80,7 +81,11 @@ private:
   bool processReg(Register Reg);
   void hintTrue16Copy(const MachineInstr &MI);
   bool optimizeBVHStack(MachineInstr &MI);
-  bool isCarriedAround(const LiveInterval &LI, const MachineLoop &L) const;
+  bool flowsInto(const LiveRange &LR, const VNInfo *From, const VNInfo *To,
+                 const MachineLoop &L) const;
+  bool isCarriedAround(const LiveRange &LR, SlotIndex Idx,
+                       const MachineLoop &L) const;
+  bool isCarriedAround(const MachineInstr &MI, const MachineLoop &L) const;
   void markLoopCarriedAccumulators(MachineFunction &MF);
 
 public:
@@ -269,17 +274,83 @@ GCNPreRAOptimizationsPass::run(MachineFunction &MF,
   return PreservedAnalyses::all();
 }
 
-// True if LI is live into the header of L and out of one of its latches, i.e.
-// its value flows around the back edge.
-bool GCNPreRAOptimizationsImpl::isCarriedAround(const LiveInterval &LI,
+// True if value To of LR is computed from value From within L. Values are
+// followed back through phis in L other than at its header, and through defs
+// that read the previous value, such as a tied WMMA accumulator or a rescale
+// of it. A def that does not read the previous value breaks the chain.
+bool GCNPreRAOptimizationsImpl::flowsInto(const LiveRange &LR,
+                                          const VNInfo *From, const VNInfo *To,
+                                          const MachineLoop &L) const {
+  SmallVector<const VNInfo *, 8> Worklist = {To};
+  SmallPtrSet<const VNInfo *, 8> Visited;
+  while (!Worklist.empty()) {
+    const VNInfo *VNI = Worklist.pop_back_val();
+    if (VNI == From)
+      return true;
+    if (!Visited.insert(VNI).second)
+      continue;
+    if (VNI->isPHIDef()) {
+      const MachineBasicBlock *MBB = LIS->getMBBFromIndex(VNI->def);
+      if (MBB == L.getHeader() || !L.contains(MBB))
+        continue;
+      for (const MachineBasicBlock *Pred : MBB->predecessors())
+        if (const VNInfo *In = LR.getVNInfoBefore(LIS->getMBBEndIdx(Pred)))
+          Worklist.push_back(In);
+      continue;
+    }
+    // The previous value is live into the def only if the def reads it.
+    if (const VNInfo *In = LR.Query(VNI->def).valueIn())
+      Worklist.push_back(In);
+  }
+  return false;
+}
+
+// True if the value of LR that the instruction at Idx reads comes from the phi
+// at the header of L, and the value it defines flows back to that phi through
+// a latch.
+bool GCNPreRAOptimizationsImpl::isCarriedAround(const LiveRange &LR,
+                                                SlotIndex Idx,
                                                 const MachineLoop &L) const {
-  if (!LIS->isLiveInToMBB(LI, L.getHeader()))
+  const MachineBasicBlock *Header = L.getHeader();
+  const VNInfo *HeaderVNI = LR.getVNInfoAt(LIS->getMBBStartIdx(Header));
+  if (!HeaderVNI || !HeaderVNI->isPHIDef() ||
+      LIS->getMBBFromIndex(HeaderVNI->def) != Header)
+    return false;
+  LiveQueryResult Q = LR.Query(Idx);
+  if (!Q.valueIn() || !Q.valueDefined() ||
+      !flowsInto(LR, HeaderVNI, Q.valueIn(), L))
     return false;
   SmallVector<MachineBasicBlock *, 4> Latches;
   L.getLoopLatches(Latches);
   return any_of(Latches, [&](const MachineBasicBlock *Latch) {
-    return LIS->isLiveOutOfMBB(LI, Latch);
+    const VNInfo *Out = LR.getVNInfoBefore(LIS->getMBBEndIdx(Latch));
+    return Out && flowsInto(LR, Q.valueDefined(), Out, L);
   });
+}
+
+// True if the accumulator of WMMA MI is carried around the back edge of L.
+// Only the lanes MI accumulates into count, so other lanes or other values of
+// the register that are live around the loop do not make it carried.
+bool GCNPreRAOptimizationsImpl::isCarriedAround(const MachineInstr &MI,
+                                                const MachineLoop &L) const {
+  const MachineOperand &Dst = MI.getOperand(0);
+  Register Reg = Dst.getReg();
+  const LiveInterval &LI = LIS->getInterval(Reg);
+  SlotIndex Idx = LIS->getInstructionIndex(MI);
+  LaneBitmask AccMask = Dst.getSubReg()
+                            ? TRI->getSubRegIndexLaneMask(Dst.getSubReg())
+                            : MRI->getMaxLaneMaskForVReg(Reg);
+  if (!LI.hasSubRanges())
+    return isCarriedAround(LI, Idx, L);
+  bool Carried = false;
+  for (const LiveInterval::SubRange &SR : LI.subranges()) {
+    if ((SR.LaneMask & AccMask).none())
+      continue;
+    if (!isCarriedAround(SR, Idx, L))
+      return false;
+    Carried = true;
+  }
+  return Carried;
 }
 
 // Flag the accumulators of WMMAs that are carried around a loop, so that
@@ -290,12 +361,15 @@ void GCNPreRAOptimizationsImpl::markLoopCarriedAccumulators(
   // Accumulators of different loops in one nest can be live at the same
   // time, so they are gated together, per outermost loop.
   struct LoopNest {
-    SmallVector<Register, 32> Accs;
+    SmallSetVector<Register, 32> Accs;
     // Loops that some accumulator is carried around.
     SmallSetVector<const MachineLoop *, 4> Loops;
   };
   MapVector<const MachineLoop *, LoopNest> Nests;
-  SmallDenseSet<Register, 32> Seen;
+  // A register already found carried in a loop is not checked again there.
+  // One register can hold unrelated values, so only some of its WMMAs in a
+  // loop may be carried.
+  SmallDenseSet<std::pair<Register, const MachineLoop *>, 32> Carried;
   for (MachineBasicBlock &MBB : MF) {
     const MachineLoop *Loop = MLI->getLoopFor(&MBB);
     if (!Loop)
@@ -305,19 +379,20 @@ void GCNPreRAOptimizationsImpl::markLoopCarriedAccumulators(
         continue;
       const MachineOperand &Dst = MI.getOperand(0);
       if (!Dst.isReg() || !Dst.isTied() || !Dst.getReg().isVirtual() ||
-          !LIS->hasInterval(Dst.getReg()) || !Seen.insert(Dst.getReg()).second)
+          !LIS->hasInterval(Dst.getReg()) ||
+          Carried.contains({Dst.getReg(), Loop}))
         continue;
-      const LiveInterval &LI = LIS->getInterval(Dst.getReg());
       LoopNest *Nest = nullptr;
       for (const MachineLoop *L = Loop; L; L = L->getParentLoop()) {
-        if (!isCarriedAround(LI, *L))
+        if (!isCarriedAround(MI, *L))
           continue;
+        Carried.insert({Dst.getReg(), L});
         if (!Nest)
           Nest = &Nests[Loop->getOutermostLoop()];
         Nest->Loops.insert(L);
       }
       if (Nest)
-        Nest->Accs.push_back(Dst.getReg());
+        Nest->Accs.insert(Dst.getReg());
     }
   }
 

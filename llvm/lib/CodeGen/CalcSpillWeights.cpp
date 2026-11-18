@@ -24,7 +24,10 @@
 #include "llvm/Support/Debug.h"
 #include "llvm/Support/MathExtras.h"
 #include "llvm/Support/raw_ostream.h"
+#include <algorithm>
 #include <cassert>
+#include <cmath>
+#include <limits>
 #include <tuple>
 
 using namespace llvm;
@@ -395,7 +398,12 @@ float VirtRegAuxInfo::weightCalcHelper(LiveInterval &LI) {
 
   // Finally, we scale the weight by the target's scale factor for this
   // register, which defaults to that of its register class.
-  TotalWeight *= TRI.getVirtRegSpillWeightScaleFactor(LI.reg(), MF);
-
-  return normalize(TotalWeight, LI.getSize(), NumInstr);
+  float Scale = TRI.getVirtRegSpillWeightScaleFactor(LI.reg(), MF);
+  float Scaled = TotalWeight * Scale;
+  float Weight = std::isinf(Scaled)
+                     ? normalize(TotalWeight, LI.getSize(), NumInstr) * Scale
+                     : normalize(Scaled, LI.getSize(), NumInstr);
+  // An infinite weight marks the interval unspillable, so keep a spillable
+  // interval's weight finite however large the scale.
+  return std::min(Weight, std::numeric_limits<float>::max());
 }
