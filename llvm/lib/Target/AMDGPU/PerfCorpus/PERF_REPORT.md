@@ -17,27 +17,27 @@ Lower is better. The `Δ` column is relative to **Off** (negative = faster).
 
 | Kernel | Off | On+tuned | Δ |
 |---|---:|---:|---:|
-| bf16FA/bf16_fa | 1766 | 1407 | -20.3% |
-| bf16_GEMM/bf16_GEMM | 1238 | 1067 | -13.8% |
-| fp4_GEMM/fp4_GEMM | 619 | 619 | +0.0% |
-| fp8fp4MOE/fp8fp4_MOE | 643 | 640 | -0.5% |
+| bf16FA/bf16_fa | 1728 | 1422 | -17.7% |
+| bf16_GEMM/bf16_GEMM | 1244 | 1061 | -14.7% |
+| fp4_GEMM/fp4_GEMM | 608 | 609 | +0.2% |
+| fp8fp4MOE/fp8fp4_MOE | 606 | 606 | +0.0% |
 
 ## Gluon
 
 | Kernel | Off | On+tuned | Δ |
 |---|---:|---:|---:|
-| bf16FA/bf16_fa | 2583 | 1395 | -46.0% |
-| bf16_GEMM/bf16_GEMM | 3626 | 2109 | -41.8% |
-| fo4_GEMM/fp4_GEMM | 834 | 715 | -14.3% |
-| fp8_FA/fp8_fa | 1971 | 1783 | -9.5% |
-| fp8_GEMM/fo8_GEMM | 1207 | 1346 | +11.5% |
+| bf16FA/bf16_fa | 3906 | 1374 | -64.8% |
+| bf16_GEMM/bf16_GEMM | 4569 | 2082 | -54.4% |
+| fo4_GEMM/fp4_GEMM | 824 | 712 | -13.6% |
+| fp8_FA/fp8_fa | 1889 | 1767 | -6.5% |
+| fp8_GEMM/fo8_GEMM | 1231 | 1322 | +7.4% |
 
 ## Summary
 
 - Kernels measured: 9
-- On+tuned vs Off: 7 faster, 1 slower, 1 unchanged
-- Geomean Δ On+tuned vs Off: -17.1%
-- Median Δ On+tuned vs Off: -13.8%
+- On+tuned vs Off: 6 faster, 2 slower, 1 unchanged
+- Geomean Δ On+tuned vs Off: -22.8%
+- Median Δ On+tuned vs Off: -13.6%
 
 Geometric mean is used to average per-kernel ratios; it is not skewed by a single large outlier the way an arithmetic mean of percentages is.
 
