@@ -111,6 +111,10 @@ STALL_PATTERN = re.compile(
     re.DOTALL,
 )
 
+WMMA_EFF_PATTERN = re.compile(
+    r"WMMA efficiency:.*?\((\d+(?:\.\d+)?)%\)",
+)
+
 
 def find_kernels(kernel_dir: Path) -> List[Path]:
     exts = {".ll", ".llir"}
@@ -130,7 +134,15 @@ def write_config_json(weights: List[float], path: Path) -> None:
 def _evaluate_single_kernel(
     llc_path: str, kernel_path: str, config_path: str
 ) -> Tuple[str, Optional[float], Optional[str]]:
-    """Worker function: compile one kernel, return (kernel_name, stall%, error)."""
+    """Worker function: compile one kernel, return (kernel_name, cost, error).
+
+    Cost = stall% / wmma_efficiency%.  This penalizes schedules that reduce
+    stalls by adding non-WMMA work (e.g. copies from bad RA), because added
+    cycles decrease WMMA efficiency and inflate the ratio.
+
+    If WMMA efficiency is 0% or absent (kernel has no WMMA), falls back to
+    stall% alone so non-WMMA kernels still work.
+    """
     cmd = [llc_path, kernel_path, "-o", "-"]
     cmd.extend(BASE_FLAGS)
     cmd.append(f"--amdgpu-sched-config={config_path}")
@@ -142,11 +154,23 @@ def _evaluate_single_kernel(
         if result.returncode != 0:
             return (kernel_path, None, f"llc exit {result.returncode}")
 
-        m = STALL_PATTERN.search(result.stdout)
-        if m:
-            return (kernel_path, float(m.group(1)), None)
+        stall_matches = STALL_PATTERN.findall(result.stdout)
+        if not stall_matches:
+            return (kernel_path, None, "no Scaled Metrics / Stall line")
 
-        return (kernel_path, None, "no Scaled Metrics / Stall line")
+        stall_pct = float(stall_matches[-1])
+
+        wmma_matches = WMMA_EFF_PATTERN.findall(result.stdout)
+        if wmma_matches:
+            wmma_eff = float(wmma_matches[-1])
+            if wmma_eff > 0:
+                cost = stall_pct / wmma_eff
+            else:
+                cost = stall_pct
+        else:
+            cost = stall_pct
+
+        return (kernel_path, cost, None)
 
     except subprocess.TimeoutExpired:
         return (kernel_path, None, "timeout")
@@ -163,7 +187,8 @@ def evaluate_candidate(
 ) -> Tuple[float, int, int]:
     """Evaluate a candidate weight vector.
 
-    Returns (sum_stall_pct, n_scored, n_failed).
+    Returns (total_cost, n_scored, n_failed).
+    Cost per kernel is stall% / wmma_efficiency% (or stall% if no WMMA).
     """
     write_config_json(weights, config_path)
     llc_str = str(llc_path)

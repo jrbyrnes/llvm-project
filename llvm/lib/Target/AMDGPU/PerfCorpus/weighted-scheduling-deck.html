@@ -548,6 +548,46 @@ h3 {
   color: var(--fg-dim);
   font-style: italic;
 }
+
+.results-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 15px;
+}
+
+.results-table th {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--fg-dim);
+  text-align: left;
+  padding: 8px 16px;
+  border-bottom: 2px solid var(--border-red);
+}
+
+.results-table td {
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--border-red);
+}
+
+.results-table td.mono {
+  font-family: 'JetBrains Mono', monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.results-table td.good {
+  color: var(--green);
+  font-weight: 600;
+}
+
+.results-table .highlight-row {
+  background: var(--accent-glow);
+}
+
+.results-table .highlight-row td {
+  border-bottom: 2px solid var(--accent);
+}
 </style>
 
 <div class="deck">
@@ -560,7 +600,7 @@ h3 {
 
   <!-- Slide 1 -->
   <div class="slide" data-slide="1">
-    <span class="slide-number">01 / 12</span>
+    <span class="slide-number">01 / 13</span>
     <div class="content">
       <h2>The truth about scheduling</h2>
       <p>Scheduling is impossible to get right. Different kernels want fundamentally different things &mdash; one needs maximum occupancy, another needs maximum coexecution. No single policy is optimal everywhere.</p>
@@ -574,7 +614,7 @@ h3 {
 
   <!-- Slide 2: Results (moved before "A new/old approach") -->
   <div class="slide" data-slide="2">
-    <span class="slide-number">02 / 12</span>
+    <span class="slide-number">02 / 13</span>
     <div class="content">
       <h2>Results</h2>
       <p>Measured against the MaxOcc baseline scheduler across 397 ML kernels:</p>
@@ -631,7 +671,7 @@ h3 {
 
   <!-- Slide 3 -->
   <div class="slide" data-slide="3">
-    <span class="slide-number">03 / 12</span>
+    <span class="slide-number">03 / 13</span>
     <div class="content">
       <h2>A new/old approach</h2>
       <p>Traditional LLVM schedulers use a <em>tiered heuristic cascade</em>: check condition A, then B, then C, with rigid priority ordering. The first heuristic that differentiates two candidates wins. The underlying scheduling problem is NP-hard, and solving it exactly is not feasible &mdash; thus traditional schedulers use a greedy heuristic approach which leaves performance on the table.</p>
@@ -648,7 +688,7 @@ h3 {
 
   <!-- Slide 4 -->
   <div class="slide" data-slide="4">
-    <span class="slide-number">04 / 12</span>
+    <span class="slide-number">04 / 13</span>
     <div class="content">
       <h2>The framework (overfitting: a problem, or a solution?)</h2>
       <p>The scheduling framework is a function of four components. We solve the optimization problem by measuring performance on the kernel corpus using the perf evaluation tool. If the corpus is representative, overfitting to it <em>is</em> the goal.</p>
@@ -675,7 +715,7 @@ h3 {
 
   <!-- Slide 5 -->
   <div class="slide" data-slide="5">
-    <span class="slide-number">05 / 12</span>
+    <span class="slide-number">05 / 13</span>
     <div class="content">
       <h2>Optimization problem</h2>
       <div class="eq-box">
@@ -692,7 +732,7 @@ h3 {
 
   <!-- Slide 6 -->
   <div class="slide" data-slide="6">
-    <span class="slide-number">06 / 12</span>
+    <span class="slide-number">06 / 13</span>
     <div class="content">
       <h2>Optimization solver</h2>
       <h3>CMA-ES</h3>
@@ -709,7 +749,7 @@ h3 {
 
   <!-- Slide 7 -->
   <div class="slide" data-slide="7">
-    <span class="slide-number">07 / 12</span>
+    <span class="slide-number">07 / 13</span>
     <div class="content">
       <h2>Perf evaluation &amp; kernel corpus</h2>
       <div class="two-col">
@@ -729,7 +769,7 @@ h3 {
 
   <!-- Slide 8 -->
   <div class="slide" data-slide="8">
-    <span class="slide-number">08 / 12</span>
+    <span class="slide-number">08 / 13</span>
     <div class="content">
       <h2>Design principles</h2>
       <div class="two-col">
@@ -755,7 +795,7 @@ h3 {
 
   <!-- Slide 9 -->
   <div class="slide" data-slide="9">
-    <span class="slide-number">09 / 12</span>
+    <span class="slide-number">09 / 13</span>
     <div class="content">
       <h2>Best practices</h2>
 
@@ -769,7 +809,7 @@ h3 {
 
   <!-- Slide 10 -->
   <div class="slide" data-slide="10">
-    <span class="slide-number">10 / 12</span>
+    <span class="slide-number">10 / 13</span>
     <div class="content">
       <h2>Dev flow</h2>
 
@@ -797,7 +837,7 @@ h3 {
 
   <!-- Slide 11 -->
   <div class="slide" data-slide="11">
-    <span class="slide-number">11 / 12</span>
+    <span class="slide-number">11 / 13</span>
     <div class="content">
       <h2>Known drawbacks</h2>
 
@@ -832,7 +872,54 @@ h3 {
 
   <!-- Slide 12 -->
   <div class="slide" data-slide="12">
-    <span class="slide-number">12 / 12</span>
+    <span class="slide-number">12 / 13</span>
+    <div class="content">
+      <h2>Results (again)</h2>
+      <p>Single-kernel deep dive &mdash; OAI's mxfp8 prefill flash attention kernel:</p>
+      <div style="overflow-x: auto; margin-top: 16px;">
+        <table class="results-table">
+          <thead>
+            <tr>
+              <th>Configuration</th>
+              <th>Warm cycles</th>
+              <th>Scaled stall</th>
+              <th>Speedup</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>MaxOcc scheduler</td>
+              <td class="mono">2262</td>
+              <td class="mono">48.4%</td>
+              <td class="mono">1.00&times;</td>
+            </tr>
+            <tr>
+              <td>Downstream CoExec</td>
+              <td class="mono">1771</td>
+              <td class="mono">34.1%</td>
+              <td class="mono good">1.42&times;</td>
+            </tr>
+            <tr>
+              <td>Whole-corpus optimized</td>
+              <td class="mono">1712</td>
+              <td class="mono">31.4%</td>
+              <td class="mono good">1.54&times;</td>
+            </tr>
+            <tr class="highlight-row">
+              <td>Single-kernel optimized</td>
+              <td class="mono">1666</td>
+              <td class="mono">30.5%</td>
+              <td class="mono good">1.59&times;</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- Slide 13 -->
+  <div class="slide" data-slide="13">
+    <span class="slide-number">13 / 13</span>
     <div class="content" style="text-align: center; max-width: 700px; margin: 0 auto;">
       <h2>Feedback</h2>
       <p class="feedback-prompt">Is this the final design, or a stepping stone?</p>
