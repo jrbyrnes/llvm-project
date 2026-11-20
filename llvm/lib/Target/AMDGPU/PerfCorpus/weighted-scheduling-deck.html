@@ -453,6 +453,101 @@ h3 {
 .highlight-box p {
   margin-bottom: 0;
 }
+
+
+.vflow-container {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 32px;
+  margin-top: 20px;
+}
+
+@media (max-width: 700px) {
+  .vflow-container { grid-template-columns: 1fr; }
+}
+
+.vflow h3 {
+  font-size: 13px;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  margin-bottom: 12px;
+}
+
+.vflow-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0;
+}
+
+.vflow-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0;
+  width: 100%;
+}
+
+.vflow-box {
+  background: var(--surface);
+  border: 1px solid var(--border-red);
+  border-radius: 2px;
+  padding: 10px 20px;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--fg);
+  text-align: center;
+  min-width: 120px;
+  flex-shrink: 0;
+}
+
+.vflow-box-main {
+  border-color: var(--accent);
+  color: var(--heading);
+}
+
+.vflow-arrow-down {
+  font-size: 18px;
+  color: var(--fg-dim);
+  padding: 4px 0;
+  text-align: center;
+}
+
+.vflow-input {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--fg-dim);
+  min-width: 100px;
+  flex-shrink: 0;
+}
+
+.vflow-input-left { justify-content: flex-end; padding-right: 8px; }
+.vflow-input-right { justify-content: flex-start; padding-left: 8px; }
+
+.vflow-input-arrow {
+  color: var(--accent);
+  font-size: 14px;
+}
+
+.vflow-hidden { visibility: hidden; }
+
+.vflow-loop-label {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 11px;
+  color: var(--accent);
+  margin-top: 6px;
+  text-align: center;
+  letter-spacing: 0.03em;
+}
+
+.vflow-note {
+  font-size: 11px;
+  color: var(--fg-dim);
+  font-style: italic;
+}
 </style>
 
 <div class="deck">
@@ -471,7 +566,7 @@ h3 {
       <p>Scheduling is impossible to get right. Different kernels want fundamentally different things &mdash; one needs maximum occupancy, another needs maximum coexecution. No single policy is optimal everywhere.</p>
       <p>The CoExec scheduler was built on this insight: ML kernels care about coexecution, and there is no one scheduler that achieves near-optimal performance across all of them.</p>
       <div class="highlight-box">
-        <p>But there is a harder problem we have to face: scheduling has <em>side effects</em>. Two schedules with similar register pressure can produce very different register allocation outcomes &mdash; one may spill, the other may not. Heuristics that look locally correct can produce globally poor results.</p>
+        <p>But there is another hard problem we have to face: scheduling has <em>side effects</em>. Two schedules with similar register pressure can produce very different register allocation outcomes &mdash; one may spill, the other may not. Scheduling that looks good during scheduling may produce poor assembly.</p>
       </div>
       <p>We would thus like a way to <strong>teach the scheduler how to schedule for these side effects</strong> &mdash; to optimize for the final compiled result, not just the intermediate scheduling state.</p>
     </div>
@@ -539,7 +634,7 @@ h3 {
     <span class="slide-number">03 / 12</span>
     <div class="content">
       <h2>A new/old approach</h2>
-      <p>Traditional schedulers use a <em>tiered heuristic cascade</em>: check condition A, then B, then C, with rigid priority ordering. The first heuristic that differentiates two candidates wins. The underlying scheduling problem is NP-hard &mdash; heuristics are inherently approximate, and the cascade's rigid ordering leaves performance on the table.</p>
+      <p>Traditional LLVM schedulers use a <em>tiered heuristic cascade</em>: check condition A, then B, then C, with rigid priority ordering. The first heuristic that differentiates two candidates wins. The underlying scheduling problem is NP-hard, and solving it exactly is not feasible &mdash; thus traditional schedulers use a greedy heuristic approach which leaves performance on the table.</p>
       <p>The weighted cost approach replaces this with a single scoring function:</p>
       <div class="eq-box">
         <div class="eq-line"><span class="eq-accent">Score(candidate)</span> <span class="eq-dim">=</span> <span class="eq-dim">&Sigma;</span> w<sub>i</sub> &times; heuristic<sub>i</sub>(candidate)</div>
@@ -587,9 +682,9 @@ h3 {
         <div class="eq-line"><span class="eq-accent">&theta;*</span> <span class="eq-dim">=</span> argmin<sub>&theta;</sub> <span class="eq-dim">&Sigma;</span><sub>i=1..N</sub> PerfEval( schedule(&theta;, kernel<sub>i</sub>) )</div>
       </div>
       <ul>
-        <li><strong>&theta;</strong> is the weight vector &mdash; for example, currently 21 weights controlling the scheduling cost model</li>
+        <li><strong>&theta;</strong> is the weight vector &mdash; for example, currently 21 weights controlling the scheduling weighted cost model</li>
         <li><strong>PerfEval</strong> evaluates a compiled kernel, currently returning stall percentage from the static simulator</li>
-        <li>The total cost is the <strong>sum of stall % across all kernels</strong> in the corpus</li>
+        <li>The total cost is the <strong>aggregated cost across all kernels</strong> in the corpus. In our current model, that means the sum of stall %</li>
         <li>The formulation is extensible &mdash; we could weight specific kernels more heavily, or change the metric entirely</li>
       </ul>
     </div>
@@ -644,11 +739,11 @@ h3 {
         </div>
         <div class="principle-card">
           <h3>Side effects are first-class</h3>
-          <p>By optimizing against final compiled output, we directly account for RA spills, va_vdst insertion, and other post-scheduling effects. This contrasts with approaches like MLGO, which relies on rewards based on state observable to the scheduler and cannot capture downstream compilation effects.</p>
+          <p>By optimizing against final compiled output, we directly account for RA spills, va_vdst insertion, and other post-scheduling effects. This contrasts with approaches like MLGO, which relies on rewards based on state observable to the scheduler, leaving capturing downstream compilation effects as a secondary problem.</p>
         </div>
         <div class="principle-card">
           <h3>Straightforward delivery</h3>
-          <p>A JSON weight vector ships with the compiler. Enable with a flag and point it at the config. No runtime dependencies, no model inference, no rebuilding the compiler.</p>
+          <p>A weight vector is encoded in the compiler itself. Enable with a flag and optionally point the compiler to a user specified config. No runtime dependencies, no model inference, no rebuilding the compiler.</p>
         </div>
         <div class="principle-card">
           <h3>Maximum solver control</h3>
@@ -666,7 +761,7 @@ h3 {
 
       <ul>
         <li><strong>Representative corpus</strong> &mdash; The weighted model is designed to optimize a set of kernels. That set must cover everything we care about scheduling. Missing workloads means unoptimized workloads.</li>
-        <li><strong>Well-designed knobs</strong> &mdash; Heuristic scores should be smooth and monotonic where possible. A score that jumps discontinuously gives the solver less signal to work with. Orthogonal scores (measuring distinct things) are better than redundant ones.</li>
+        <li><strong>Well-designed knobs</strong> &mdash; Heuristic scores should be smooth and monotonic where possible. A score that jumps discontinuously gives the solver less signal to work with. Orthogonal scores (measuring distinct things) are better than redundant ones. The knobs should represent all relevant scheduling properties.</li>
         <li><strong>Accurate perf evaluation</strong> &mdash; The solver is only as good as its feedback. Static simulation accuracy directly translates to real-hardware gains. Garbage in, garbage out.</li>
       </ul>
     </div>
@@ -695,7 +790,7 @@ h3 {
         </div>
       </div>
       <div class="highlight-box" style="margin-top: 20px">
-        <p>The solver does not <em>solve</em> all compiler problems &mdash; it finds the best compromise given every current deficiency. If a severe RA bug is compensated for by the weights, fixing that bug lets the solver push further. Designing new heuristics which are better fit for the solver, or capture some new scheduling property, gives it increased control.</p>
+        <p>The solver does <em>not</em> solve all compiler problems &mdash; it finds the best compromise given every current deficiency. If a severe RA bug is compensated for by the weights, fixing that bug lets the solver push further. Designing new heuristics which are better fit for the solver, or capture some new scheduling property, gives it increased control.</p>
       </div>
     </div>
   </div>
@@ -725,6 +820,12 @@ h3 {
             <p><span class="drawback-title">Periodic retuning required.</span> Compiler changes (new passes, RA improvements) and new kernel shapes can shift the landscape enough that weights need re-solving.</p>
           </div>
         </div>
+        <div class="drawback">
+          <div class="drawback-marker">4</div>
+          <div>
+            <p><span class="drawback-title">One kernel may be sacrificed for the many.</span> The goal is to maximize performance across all kernels in the corpus. As a result, the solver may find it is best to forego pushing performance on a subset of the kernels if this helps the overall average.</p>
+          </div>
+        </div>
       </div>
     </div>
   </div>
@@ -735,7 +836,7 @@ h3 {
     <div class="content" style="text-align: center; max-width: 700px; margin: 0 auto;">
       <h2>Feedback</h2>
       <p class="feedback-prompt">Is this the final design, or a stepping stone?</p>
-      <p style="margin-top: 32px; color: var(--fg-dim);">The weighted cost model and CMA-ES solver are production-ready today. But the framework &mdash; pluggable weights, configurable corpus, swappable perf tools &mdash; is designed to evolve. What should it become?</p>
+      <p style="margin-top: 32px; color: var(--fg-dim);">The weighted cost model and CMA-ES solver are available to use today. But the framework &mdash; pluggable weights, configurable corpus, swappable perf tools &mdash; is designed to evolve. What should it become?</p>
     </div>
   </div>
 
