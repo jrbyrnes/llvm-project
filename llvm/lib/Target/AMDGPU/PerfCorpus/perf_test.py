@@ -69,7 +69,7 @@ REPORT_FULL_FILE = SCRIPT_DIR / "PERF_REPORT_FULL.md"
 SPILLS_FILE = SCRIPT_DIR / "spills.json"
 SPILLS_FULL_FILE = SCRIPT_DIR / "spills_full.json"
 
-BEST_CONFIG_FILE = SCRIPT_DIR / "cmaes_results" / "best_config.json"
+BEST_CONFIG_FILE = SCRIPT_DIR / "cmaes_results_full_retry" / "best_config.json"
 SCORING_BASELINE_FILE = SCRIPT_DIR / "scoring_baseline.json"
 SCORING_SCHED_BASELINE_FILE = SCRIPT_DIR / "scoring_sched_baseline.json"
 SCORING_BASELINE_FULL_FILE = SCRIPT_DIR / "scoring_baseline_full.json"
