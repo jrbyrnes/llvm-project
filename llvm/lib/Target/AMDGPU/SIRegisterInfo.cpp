@@ -37,6 +37,11 @@ static cl::opt<bool> EnableSpillSGPRToVGPR(
   cl::ReallyHidden,
   cl::init(true));
 
+static cl::opt<bool> AllowRestrictedSuperClass(
+    "amdgpu-allow-restricted-superclass", cl::Hidden, cl::init(true),
+    cl::desc("Allow widening restricted VGPR classes to the full VGPR class "
+             "of the same size (e.g. vgpr_32_lo256 to vgpr_32)"));
+
 static cl::opt<bool> EnableSpillCFISavedRegs(
     "amdgpu-spill-cfi-saved-regs",
     cl::desc("Enable spilling the registers required for CFI emission"),
@@ -480,6 +485,16 @@ bool SIRegisterInfo::isChainScratchRegister(Register VGPR) {
 const TargetRegisterClass *
 SIRegisterInfo::getLargestLegalSuperClass(const TargetRegisterClass *RC,
                                           const MachineFunction &MF) const {
+  // Widen restricted VGPR classes (e.g. low-256 VGPRs) to the full VGPR class
+  // of the same size, without losing the declared alignment.
+  if (AllowRestrictedSuperClass && isVGPRClass(RC)) {
+    const TargetRegisterClass *Full =
+        getVGPRClassForBitWidth(getRegSizeInBits(*RC));
+    if (Full && Full->hasSubClassEq(RC) &&
+        getRegClassAlignmentNumBits(Full) >= getRegClassAlignmentNumBits(RC))
+      RC = Full;
+  }
+
   // FIXME: Should have a helper function like getEquivalentVGPRClass to get the
   // equivalent AV class. If used one, the verifier will crash after
   // RegBankSelect in the GISel flow. The aligned regclasses are not fully given
