@@ -294,6 +294,7 @@ class GCNScheduleDAGMILive final : public ScheduleDAGMILive {
   friend class ClusteredLowOccStage;
   friend class PreRARematStage;
   friend class ILPInitialScheduleStage;
+  friend class LiveIntervalRPStageBase;
   friend class LiveIntervalRPStage;
   friend class RegionPressureMap;
 
@@ -414,14 +415,15 @@ public:
   // be skipped.
   virtual bool initGCNRegion();
 
-  // Finalize state after scheduling a region.
-  virtual void finalizeGCNRegion();
+  // Finalize state after scheduling a region. Returns true if the region keeps
+  // its new schedule.
+  virtual bool finalizeGCNRegion();
 
   // Track whether a new region is also a new MBB.
   void setupNewBlock();
 
   // Check result of scheduling.
-  void checkScheduling();
+  bool checkScheduling();
 
   // computes the given schedule virtual execution time in clocks
   ScheduleMetrics getScheduleMetrics(const std::vector<SUnit> &InputSchedule);
@@ -623,7 +625,7 @@ public:
 
   bool initGCNRegion() override;
 
-  void finalizeGCNRegion() override;
+  bool finalizeGCNRegion() override;
 
   bool shouldRevertScheduling(unsigned WavesAfter) override;
 
@@ -648,17 +650,43 @@ public:
       : GCNSchedStage(StageID, DAG) {}
 };
 
+class LiveIntervalRPStageBase : public GCNSchedStage {
+public:
+  bool initGCNRegion() override;
+  bool finalizeGCNRegion() override;
+
+protected:
+  LiveIntervalRPStageBase(GCNSchedStageID StageID, GCNScheduleDAGMILive &DAG)
+      : GCNSchedStage(StageID, DAG) {}
+
+  /// \returns true if the region should be rescheduled.
+  virtual bool shouldRetry(unsigned InstantRP, unsigned LIRP) = 0;
+
+  /// Set up the scheduler for rescheduling the region.
+  virtual void setUpRetry() {}
+  virtual void restoreAfterRetry() {}
+
+private:
+  unsigned LIRPBefore = 0;
+
+  /// \returns the LIRP of the current region.
+  unsigned computeRegionLIRP() const;
+};
+
 // Live interval register pressure stage:
 // estimates register pressure accounting for live interval interference,
 // optionally reschedules the region with tighter register bounds.
-class LiveIntervalRPStage : public GCNSchedStage {
+class LiveIntervalRPStage : public LiveIntervalRPStageBase {
 public:
   bool initGCNSchedStage() override;
-  bool initGCNRegion() override;
-  void finalizeGCNRegion() override;
 
   LiveIntervalRPStage(GCNSchedStageID StageID, GCNScheduleDAGMILive &DAG)
-      : GCNSchedStage(StageID, DAG) {}
+      : LiveIntervalRPStageBase(StageID, DAG) {}
+
+protected:
+  bool shouldRetry(unsigned InstantRP, unsigned LIRP) override;
+  void setUpRetry() override;
+  void restoreAfterRetry() override;
 
 private:
   unsigned SavedVGPRThresholdPercent = 0;

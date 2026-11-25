@@ -1785,28 +1785,29 @@ void GCNSchedStage::setupNewBlock() {
     DAG.computeBlockPressure(RegionIdx, CurrentMBB);
 }
 
-void GCNSchedStage::finalizeGCNRegion() {
+bool GCNSchedStage::finalizeGCNRegion() {
   DAG.Regions[RegionIdx] = std::pair(DAG.RegionBegin, DAG.RegionEnd);
   if (S.HasHighPressure)
     DAG.RegionsWithHighRP[RegionIdx] = true;
 
   // Revert scheduling if we have dropped occupancy or there is some other
   // reason that the original schedule is better.
-  checkScheduling();
+  bool Kept = checkScheduling();
 
   if (DAG.RegionsWithIGLPInstrs[RegionIdx] &&
       StageID != GCNSchedStageID::UnclusteredHighRPReschedule)
     SavedMutations.swap(DAG.Mutations);
+  return Kept;
 }
 
-void PreRARematStage::finalizeGCNRegion() {
-  GCNSchedStage::finalizeGCNRegion();
+bool PreRARematStage::finalizeGCNRegion() {
+  bool Kept = GCNSchedStage::finalizeGCNRegion();
   // When the goal is to increase occupancy, all regions must reach the target
   // occupancy for rematerializations to be possibly useful, otherwise we will
   // just hurt latency for no benefit. If minimum occupancy drops below the
   // target there is no point in trying to re-schedule further regions.
   if (!TargetOcc)
-    return;
+    return Kept;
   RegionReverts.emplace_back(RegionIdx, Unsched, PressureBefore);
   if (DAG.MinOccupancy < *TargetOcc) {
     LLVM_DEBUG(dbgs() << "Region " << RegionIdx
@@ -1814,9 +1815,10 @@ void PreRARematStage::finalizeGCNRegion() {
                          "re-scheduling in all regions\n");
     RevertAllRegions = true;
   }
+  return Kept;
 }
 
-void GCNSchedStage::checkScheduling() {
+bool GCNSchedStage::checkScheduling() {
   // Check the results of scheduling.
   PressureAfter = DAG.getRealRegPressure(RegionIdx);
   SIMachineFunctionInfo *SMI = static_cast<SIMachineFunctionInfo *>(&DAG.MFI);
@@ -1840,7 +1842,7 @@ void GCNSchedStage::checkScheduling() {
     SMI->setMaxRP(DAG.Pressure[RegionIdx].getArchVGPRNum());
     // Early out if we have achieved the occupancy target.
     LLVM_DEBUG(dbgs() << "Pressure in desired limits, done.\n");
-    return;
+    return true;
   }
 
   unsigned TargetOccupancy = std::min(
@@ -1894,10 +1896,11 @@ void GCNSchedStage::checkScheduling() {
   if (shouldRevertScheduling(WavesAfter)) {
     modifyRegionSchedule(RegionIdx, Unsched);
     std::tie(DAG.RegionBegin, DAG.RegionEnd) = DAG.Regions[RegionIdx];
-  } else {
-    DAG.Pressure[RegionIdx] = PressureAfter;
-    SMI->setMaxRP(DAG.Pressure[RegionIdx].getArchVGPRNum());
+    return false;
   }
+  DAG.Pressure[RegionIdx] = PressureAfter;
+  SMI->setMaxRP(DAG.Pressure[RegionIdx].getArchVGPRNum());
+  return true;
 }
 
 unsigned
@@ -2146,6 +2149,47 @@ static cl::opt<unsigned> LiveIntervalRPVGPRReductionEpilogue(
         "reschedule stage for exit blocks"),
     cl::init(70));
 
+static cl::opt<unsigned> LiveIntervalRPKeepMargin(
+    "amdgpu-lirp-keep-margin", cl::Hidden, cl::init(16),
+    cl::desc("Keep a rescheduled region if its LIRP is at least this far below "
+             "the VGPR excess limit"));
+
+unsigned LiveIntervalRPStageBase::computeRegionLIRP() const {
+  auto [RegionBegin, RegionEnd] = DAG.Regions[RegionIdx];
+  return estimateGreedyVGPRPressure(
+      RegionBegin, RegionEnd, DAG.LiveIns[RegionIdx], *DAG.getLIS(),
+      DAG.MF.getRegInfo(), static_cast<const SIRegisterInfo &>(*DAG.TRI));
+}
+
+bool LiveIntervalRPStageBase::initGCNRegion() {
+  auto [RegionBegin, RegionEnd] = DAG.Regions[RegionIdx];
+  if (RegionBegin == RegionEnd)
+    return false;
+  LIRPBefore = computeRegionLIRP();
+  if (!shouldRetry(DAG.Pressure[RegionIdx].getArchVGPRNum(), LIRPBefore) ||
+      !GCNSchedStage::initGCNRegion())
+    return false;
+  setUpRetry();
+  return true;
+}
+
+bool LiveIntervalRPStageBase::finalizeGCNRegion() {
+  restoreAfterRetry();
+  if (!GCNSchedStage::finalizeGCNRegion())
+    return false;
+  unsigned LIRPAfter = computeRegionLIRP();
+  LLVM_DEBUG(dbgs() << StageID << ": Region " << RegionIdx << ", LIRP "
+                    << LIRPBefore << " -> " << LIRPAfter << '\n');
+  if (LIRPAfter + LiveIntervalRPKeepMargin <= S.VGPRExcessLimit ||
+      LIRPAfter < LIRPBefore)
+    return true;
+  // Keep the previous schedule.
+  modifyRegionSchedule(RegionIdx, Unsched);
+  std::tie(DAG.RegionBegin, DAG.RegionEnd) = DAG.Regions[RegionIdx];
+  DAG.Pressure[RegionIdx] = PressureBefore;
+  return false;
+}
+
 bool LiveIntervalRPStage::initGCNSchedStage() {
   if (!EnableLiveIntervalRPReschedule)
     return false;
@@ -2162,67 +2206,62 @@ bool LiveIntervalRPStage::initGCNSchedStage() {
   return true;
 }
 
-bool LiveIntervalRPStage::initGCNRegion() {
-  unsigned InstantRP = DAG.Pressure[RegionIdx].getArchVGPRNum();
-  auto [RegionBegin, RegionEnd] = DAG.Regions[RegionIdx];
-  if (RegionBegin == RegionEnd)
-    return false;
-
-  unsigned LIRP = estimateGreedyVGPRPressure(
-      RegionBegin, RegionEnd, DAG.LiveIns[RegionIdx], *DAG.getLIS(),
-      DAG.MF.getRegInfo(), static_cast<const SIRegisterInfo &>(*DAG.TRI));
-
-  // NOTE (INTERNAL-ONLY): upstream uses only LiveIntervalRPVGPRReduction:
-  bool IsReturnBlock = RegionBegin->getParent()->isReturnBlock();
-  // Use a tighter VGPRExcessLimit by reducing VGPRThresholdPercent
-  unsigned BlockReduction = IsReturnBlock ? LiveIntervalRPVGPRReductionEpilogue
-                                          : LiveIntervalRPVGPRReduction;
-  unsigned NewVGPRThresholdPercent =
-      (S.VGPRThresholdPercent * BlockReduction + 99) / 100;
-
+// Reschedule a region if:
+// - a schedule of the region exceeds the register limits (possibly reverted),
+// - its LIRP exceeds the VGPR excess limit, or
+// - its LIRP significantly exceeds its instant RP.
+bool LiveIntervalRPStage::shouldRetry(unsigned InstantRP, unsigned LIRP) {
   LLVM_DEBUG(dbgs() << "LIRP: Region " << RegionIdx
-                    << ", VGPRThresholdPercent: " << S.VGPRThresholdPercent
-                    << " -> " << NewVGPRThresholdPercent
                     << ", VGPRExcessLimit=" << S.VGPRExcessLimit
-                    << ", VGPRCriticalLimit=" << S.VGPRCriticalLimit
                     << ", InstantRP=" << InstantRP << ", LIRP=" << LIRP);
 
-  bool DoRescheduling = false;
-  // Lower bound on InstantRP to skip over tiny regions.
-  unsigned InstantRPLowerBound =
-      S.VGPRExcessLimit * LiveIntervalRPInstantLowerBound / 100;
-  if (LIRP > S.VGPRExcessLimit) {
+  bool Retry = false;
+  if (isRegionWithExcessRP()) {
+    LLVM_DEBUG(dbgs() << " [excess RP, rescheduling]");
+    Retry = true;
+  } else if (LIRP > S.VGPRExcessLimit) {
     LLVM_DEBUG(dbgs() << " [LIRP exceeds the limit (" << S.VGPRExcessLimit
                       << "), rescheduling]");
-    DoRescheduling = true;
-  } else if (LIRP > InstantRP && InstantRP > InstantRPLowerBound) {
-    unsigned IncreasePercent = ((LIRP - InstantRP) * 100) / InstantRP;
-    if (IncreasePercent > LiveIntervalRPThreshold) {
-      LLVM_DEBUG(dbgs() << " [" << IncreasePercent << "% > "
-                        << LiveIntervalRPThreshold << "%, rescheduling]");
-      DoRescheduling = true;
+    Retry = true;
+  } else {
+    // Lower bound on InstantRP to skip over tiny regions.
+    unsigned InstantRPLowerBound =
+        S.VGPRExcessLimit * LiveIntervalRPInstantLowerBound / 100;
+    if (LIRP > InstantRP && InstantRP > InstantRPLowerBound) {
+      unsigned IncreasePercent = ((LIRP - InstantRP) * 100) / InstantRP;
+      if (IncreasePercent > LiveIntervalRPThreshold) {
+        LLVM_DEBUG(dbgs() << " [" << IncreasePercent << "% > "
+                          << LiveIntervalRPThreshold << "%, rescheduling]");
+        Retry = true;
+      }
     }
   }
   LLVM_DEBUG(dbgs() << '\n');
-
-  if (DoRescheduling && GCNSchedStage::initGCNRegion()) {
-    SavedVGPRExcessLimit = S.VGPRExcessLimit;
-    SavedVGPRCriticalLimit = S.VGPRCriticalLimit;
-    SavedUnifiedVGPRCriticalLimit = S.UnifiedVGPRCriticalLimit;
-    SavedVGPRThresholdPercent = S.VGPRThresholdPercent;
-    S.VGPRThresholdPercent = NewVGPRThresholdPercent;
-    return true;
-  }
-
-  return false;
+  return Retry;
 }
 
-void LiveIntervalRPStage::finalizeGCNRegion() {
+void LiveIntervalRPStage::setUpRetry() {
+  // NOTE (INTERNAL-ONLY): upstream uses only LiveIntervalRPVGPRReduction:
+  bool IsReturnBlock =
+      DAG.Regions[RegionIdx].first->getParent()->isReturnBlock();
+  // Use a tighter VGPRExcessLimit by reducing VGPRThresholdPercent
+  unsigned BlockReduction = IsReturnBlock ? LiveIntervalRPVGPRReductionEpilogue
+                                          : LiveIntervalRPVGPRReduction;
+  SavedVGPRExcessLimit = S.VGPRExcessLimit;
+  SavedVGPRCriticalLimit = S.VGPRCriticalLimit;
+  SavedUnifiedVGPRCriticalLimit = S.UnifiedVGPRCriticalLimit;
+  SavedVGPRThresholdPercent = S.VGPRThresholdPercent;
+  S.VGPRThresholdPercent = (S.VGPRThresholdPercent * BlockReduction + 99) / 100;
+  LLVM_DEBUG(dbgs() << "LIRP: Region " << RegionIdx
+                    << ", VGPRThresholdPercent: " << SavedVGPRThresholdPercent
+                    << " -> " << S.VGPRThresholdPercent << '\n');
+}
+
+void LiveIntervalRPStage::restoreAfterRetry() {
   S.VGPRExcessLimit = SavedVGPRExcessLimit;
   S.VGPRCriticalLimit = SavedVGPRCriticalLimit;
   S.UnifiedVGPRCriticalLimit = SavedUnifiedVGPRCriticalLimit;
   S.VGPRThresholdPercent = SavedVGPRThresholdPercent;
-  GCNSchedStage::finalizeGCNRegion();
 }
 
 bool GCNSchedStage::mayCauseSpilling(unsigned WavesAfter) {
