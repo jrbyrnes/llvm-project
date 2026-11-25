@@ -447,6 +447,10 @@ static cl::opt<unsigned> CoexecLookaheadRegionThreshold(
     cl::desc("Only bound the coexec ShadowMix lookahead for regions with more "
              "than this many SUnits (0 = always bound)."));
 
+static cl::opt<unsigned> LIRPPinPercent(
+    "amdgpu-lirp-pin-percent", cl::Hidden, cl::init(200),
+    cl::desc("Pinned memory pressure percent used in LIRP fallback stage"));
+
 // Resolve the effort level for \p F: an explicit function attribute wins over
 // the command-line flag (which defaults to Fast).
 static CoexecLookaheadEffort getCoexecLookaheadEffort(const Function &F) {
@@ -1181,6 +1185,9 @@ void CandidateHeuristics::updateForScheduling(SUnit *SU,
   // Mix snapshot is now stale; tryShadowMix will refresh on its next call.
   MixInfo.invalidate();
 
+  if (PinPercent)
+    Gaps.schedule(*SU->getInstr());
+
   // Record consumption of loop-carried DS_READs. The recorder is
   // per-first-use only and self-terminates once every loop-carried vreg
   // has a position.
@@ -1606,6 +1613,22 @@ bool CandidateHeuristics::tryLoopCarriedDSReadOrder(
                     << " < " << *TryPos << ", SU(" << Cand.SU->NodeNum
                     << ") beats SU(" << TryCand.SU->NodeNum << "))\n");
   return true;
+}
+
+void CandidateHeuristics::initPinnedPressure(unsigned Percent) {
+  PinPercent = Percent;
+  Gaps.clear();
+  if (!PinPercent)
+    return;
+  Gaps.reset(DAG->begin(), DAG->end(), *DAG->getLIS());
+  LLVM_DEBUG(dbgs() << "Pinned pressure: " << Gaps.getNumGaps() << " gaps, pin "
+                    << PinPercent << "%\n");
+}
+
+unsigned CandidateHeuristics::getPinnedVGPRs(const SUnit *SU) const {
+  if (!PinPercent)
+    return 0;
+  return Gaps.getGapVGPRsAfter(*SU->getInstr()) * PinPercent / 100;
 }
 
 unsigned CandidateHeuristics::getCarriedLatency(SUnit *SU) {
@@ -3049,6 +3072,8 @@ AMDGPUCoExecSchedStrategy::AMDGPUCoExecSchedStrategy(
   SchedStages.push_back(GCNSchedStageID::ILPInitialSchedule);
   SchedStages.push_back(GCNSchedStageID::RewriteMFMAForm);
   SchedStages.push_back(GCNSchedStageID::LiveIntervalRPReschedule);
+  if (LIRPPinPercent)
+    SchedStages.push_back(GCNSchedStageID::LiveIntervalRPFallback);
   SchedStages.push_back(GCNSchedStageID::PreRARematerialize);
   // Use more accurate GCN pressure trackers.
   UseGCNTrackers = true;
@@ -3078,6 +3103,10 @@ void AMDGPUCoExecSchedStrategy::initialize(ScheduleDAGMI *DAG) {
   GCNSchedStrategy::initialize(DAG);
   assert(Context && Context->MLI && "MachineScheduler context must supply MLI");
   Heurs.initialize(DAG, SchedModel, TRI, Context->MLI);
+  // In the LIRP fallback stage, count gapped VGPRs as live in their gaps.
+  bool IsFallback =
+      getCurrentStage() == GCNSchedStageID::LiveIntervalRPFallback;
+  Heurs.initPinnedPressure(IsFallback ? LIRPPinPercent : 0);
 
   // Replace the default hazard recognizer with our PreRA one.
   // This must happen after GCNSchedStrategy::initialize() because
@@ -3151,6 +3180,20 @@ SUnit *AMDGPUCoExecSchedStrategy::pickNode(bool &IsTopNode) {
   return SU;
 }
 
+void AMDGPUCoExecSchedStrategy::addPinnedPressure(SchedCandidate &Cand) {
+  unsigned Pinned = Heurs.getPinnedVGPRs(Cand.SU);
+  if (!Pinned || !DAG->isTrackingPressure())
+    return;
+  // initCandidate() left SU's pressures in the strategy's Pressure.
+  unsigned NewVGPRs =
+      GCNSchedStrategy::Pressure[AMDGPU::RegisterPressureSets::VGPR_32] +
+      Pinned;
+  if (NewVGPRs >= VGPRExcessLimit) {
+    Cand.RPDelta.Excess = PressureChange(AMDGPU::RegisterPressureSets::VGPR_32);
+    Cand.RPDelta.Excess.setUnitInc(NewVGPRs - VGPRExcessLimit);
+  }
+}
+
 void AMDGPUCoExecSchedStrategy::pickNodeFromQueue(
     SchedBoundary &Zone, const CandPolicy &ZonePolicy,
     const RegPressureTracker &RPTracker, SchedCandidate &Cand,
@@ -3181,6 +3224,7 @@ void AMDGPUCoExecSchedStrategy::pickNodeFromQueue(
       SchedCandidate TryCand(ZonePolicy);
       initCandidate(TryCand, SU, Zone.isTop(), RPTracker, SRI, SGPRPressure,
                     VGPRPressure, AGPRPressure, IsBottomUp);
+      addPinnedPressure(TryCand);
       SchedBoundary *ZoneArg = Cand.AtTop == TryCand.AtTop ? &Zone : nullptr;
       tryCandidateCoexec(Cand, TryCand, ZoneArg);
       if (TryCand.Reason != NoCand) {

@@ -1121,6 +1121,8 @@ GCNScheduleDAGMILive::createSchedStage(GCNSchedStageID SchedStageID) {
                                                               *this);
   case GCNSchedStageID::LiveIntervalRPReschedule:
     return std::make_unique<LiveIntervalRPStage>(SchedStageID, *this);
+  case GCNSchedStageID::LiveIntervalRPFallback:
+    return std::make_unique<LiveIntervalRPFallbackStage>(SchedStageID, *this);
   }
 
   llvm_unreachable("Unknown SchedStageID.");
@@ -1368,6 +1370,9 @@ raw_ostream &llvm::operator<<(raw_ostream &OS, const GCNSchedStageID &StageID) {
     break;
   case GCNSchedStageID::LiveIntervalRPReschedule:
     OS << "Live Interval RP Reschedule";
+    break;
+  case GCNSchedStageID::LiveIntervalRPFallback:
+    OS << "Live Interval RP Fallback";
     break;
   }
 
@@ -2223,6 +2228,43 @@ void LiveIntervalRPStage::finalizeGCNRegion() {
   S.UnifiedVGPRCriticalLimit = SavedUnifiedVGPRCriticalLimit;
   S.VGPRThresholdPercent = SavedVGPRThresholdPercent;
   GCNSchedStage::finalizeGCNRegion();
+}
+
+unsigned LiveIntervalRPFallbackStage::computeRegionLIRP() const {
+  auto [RegionBegin, RegionEnd] = DAG.Regions[RegionIdx];
+  return estimateGreedyVGPRPressure(
+      RegionBegin, RegionEnd, DAG.LiveIns[RegionIdx], *DAG.getLIS(),
+      DAG.MF.getRegInfo(), static_cast<const SIRegisterInfo &>(*DAG.TRI));
+}
+
+bool LiveIntervalRPFallbackStage::initGCNSchedStage() {
+  return EnableLiveIntervalRPReschedule && GCNSchedStage::initGCNSchedStage();
+}
+
+bool LiveIntervalRPFallbackStage::initGCNRegion() {
+  auto [RegionBegin, RegionEnd] = DAG.Regions[RegionIdx];
+  if (RegionBegin == RegionEnd)
+    return false;
+  LIRPBefore = computeRegionLIRP();
+  if (LIRPBefore <= S.VGPRExcessLimit)
+    return false;
+  LLVM_DEBUG(dbgs() << "LIRP fallback: Region " << RegionIdx << ", LIRP="
+                    << LIRPBefore << " exceeds the limit ("
+                    << S.VGPRExcessLimit << "), rescheduling\n");
+  return GCNSchedStage::initGCNRegion();
+}
+
+void LiveIntervalRPFallbackStage::finalizeGCNRegion() {
+  GCNSchedStage::finalizeGCNRegion();
+  unsigned LIRPAfter = computeRegionLIRP();
+  LLVM_DEBUG(dbgs() << "LIRP fallback: Region " << RegionIdx << ", LIRP "
+                    << LIRPBefore << " -> " << LIRPAfter << '\n');
+  if (LIRPAfter < LIRPBefore)
+    return;
+  // Keep the previous schedule.
+  modifyRegionSchedule(RegionIdx, Unsched);
+  std::tie(DAG.RegionBegin, DAG.RegionEnd) = DAG.Regions[RegionIdx];
+  DAG.Pressure[RegionIdx] = PressureBefore;
 }
 
 bool GCNSchedStage::mayCauseSpilling(unsigned WavesAfter) {

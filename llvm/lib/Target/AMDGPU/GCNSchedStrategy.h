@@ -46,7 +46,8 @@ enum class GCNSchedStageID : unsigned {
   PreRARematerialize = 4,
   ILPInitialSchedule = 5,
   MemoryClauseInitialSchedule = 6,
-  LiveIntervalRPReschedule = 7
+  LiveIntervalRPReschedule = 7,
+  LiveIntervalRPFallback = 8
 };
 
 #ifndef NDEBUG
@@ -295,6 +296,7 @@ class GCNScheduleDAGMILive final : public ScheduleDAGMILive {
   friend class PreRARematStage;
   friend class ILPInitialScheduleStage;
   friend class LiveIntervalRPStage;
+  friend class LiveIntervalRPFallbackStage;
   friend class RegionPressureMap;
 
   const GCNSubtarget &ST;
@@ -665,6 +667,25 @@ private:
   unsigned SavedVGPRExcessLimit = 0;
   unsigned SavedVGPRCriticalLimit = 0;
   unsigned SavedUnifiedVGPRCriticalLimit = 0;
+};
+
+// Live interval register pressure fallback stage: reschedules the regions whose
+// LIRP is still above the VGPR excess limit.
+class LiveIntervalRPFallbackStage : public GCNSchedStage {
+public:
+  bool initGCNSchedStage() override;
+  bool initGCNRegion() override;
+  void finalizeGCNRegion() override;
+
+  LiveIntervalRPFallbackStage(GCNSchedStageID StageID,
+                              GCNScheduleDAGMILive &DAG)
+      : GCNSchedStage(StageID, DAG) {}
+
+private:
+  unsigned LIRPBefore = 0;
+
+  /// \returns the LIRP of the region in its current order.
+  unsigned computeRegionLIRP() const;
 };
 
 class GCNPostScheduleDAGMILive final : public ScheduleDAGMI {
