@@ -1,4 +1,5 @@
 [
+<<<<<<< HEAD
   "basic/Gluon/fp8_GEMM/fo8_GEMM",
   "mlkernelcorpus/OAI/oai_4_mqa_decode_e4m3_e4m3_b64_q1_k8192",
   "mlkernelcorpus/OAI/oai_8_mqa_prefill_e4m3_e4m3_b1_q8192_k8192",
@@ -49,4 +50,8 @@
   "mlkernelcorpus/gluon/mxfp_gemm_fp8_mxfp4_slicek_m_16384_n_4096_k_8192",
   "mlkernelcorpus/gluon/mxfp_gemm_fp8_mxfp4_slicemnk_m_16384_n_4096_k_8192",
   "mlkernelcorpus/gluon/mxfp_gemm_fp8_mxfp4_slicenk_m_16384_n_4096_k_8192"
+=======
+  "basic/Gluon/bf16FA/bf16_fa",
+  "mlkernelcorpus/aiter/gemma-4_31b_attention_0"
+>>>>>>> 36fc93d6bc12 (Kill Proximity)
 ]
