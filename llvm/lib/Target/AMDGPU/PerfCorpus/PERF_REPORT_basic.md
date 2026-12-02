@@ -20,6 +20,7 @@ Lower is better. The `Δ` column is relative to **Off** (negative = faster).
 | Kernel | Off | On+tuned | Δ |
 |---|---:|---:|---:|
 <<<<<<< HEAD
+<<<<<<< HEAD
 | bf16FA/bf16_fa | 1779 | 1422 | -20.1% |
 | bf16_GEMM/bf16_GEMM | 1244 | 1061 | -14.7% |
 | fp4_GEMM/fp4_GEMM | 876 | 609 | -30.5% |
@@ -30,11 +31,18 @@ Lower is better. The `Δ` column is relative to **Off** (negative = faster).
 | fp4_GEMM/fp4_GEMM | 879 | 636 | -27.6% |
 | fp8fp4MOE/fp8fp4_MOE | 918 | 599 | -34.7% |
 >>>>>>> b4670d63dcab ([AMDGPU] Block Carried Latencies all)
+=======
+| bf16FA/bf16_fa | 1779 | 1707 | -4.0% |
+| bf16_GEMM/bf16_GEMM | 1244 | 1062 | -14.6% |
+| fp4_GEMM/fp4_GEMM | 879 | 636 | -27.6% |
+| fp8fp4MOE/fp8fp4_MOE | 918 | 599 | -34.7% |
+>>>>>>> 36fc93d6bc12 (Kill Proximity)
 
 ## Gluon
 
 | Kernel | Off | On+tuned | Δ |
 |---|---:|---:|---:|
+<<<<<<< HEAD
 <<<<<<< HEAD
 | bf16FA/bf16_fa | 2407 | 1374 | -42.9% |
 | bf16_GEMM/bf16_GEMM | 4569 | 2082 | -54.4% |
@@ -48,11 +56,19 @@ Lower is better. The `Δ` column is relative to **Off** (negative = faster).
 | fp8_FA/fp8_fa | 2495 | 1785 | -28.5% |
 | fp8_GEMM/fo8_GEMM | 4185 | 1586 | -62.1% |
 >>>>>>> b4670d63dcab ([AMDGPU] Block Carried Latencies all)
+=======
+| bf16FA/bf16_fa | 2407 | 1490 | -38.1% |
+| bf16_GEMM/bf16_GEMM | 4569 | 2063 | -54.8% |
+| fo4_GEMM/fp4_GEMM | 829 | 706 | -14.8% |
+| fp8_FA/fp8_fa | 2495 | 1853 | -25.7% |
+| fp8_GEMM/fo8_GEMM | 4185 | 1586 | -62.1% |
+>>>>>>> 36fc93d6bc12 (Kill Proximity)
 
 ## Summary
 
 - Kernels measured: 9
 - On+tuned vs Off: 9 faster, 0 slower, 0 unchanged
+<<<<<<< HEAD
 <<<<<<< HEAD
 - Geomean Δ On+tuned vs Off: -31.8%
 - Median Δ On+tuned vs Off: -30.5%
@@ -60,6 +76,10 @@ Lower is better. The `Δ` column is relative to **Off** (negative = faster).
 - Geomean Δ On+tuned vs Off: -33.6%
 - Median Δ On+tuned vs Off: -28.5%
 >>>>>>> b4670d63dcab ([AMDGPU] Block Carried Latencies all)
+=======
+- Geomean Δ On+tuned vs Off: -33.4%
+- Median Δ On+tuned vs Off: -27.6%
+>>>>>>> 36fc93d6bc12 (Kill Proximity)
 
 Geometric mean is used to average per-kernel ratios; it is not skewed by a single large outlier the way an arithmetic mean of percentages is.
 
