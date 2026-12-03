@@ -1402,10 +1402,10 @@ define i8 @to_fp8_f64(double %x) {
 ; GFX1250-NEXT:    v_cmp_eq_u64_e64 s0, 30, v[2:3]
 ; GFX1250-NEXT:    s_and_b32 s0, s0, vcc_lo
 ; GFX1250-NEXT:    v_cmp_lt_i64_e64 s1, 30, v[2:3]
-; GFX1250-NEXT:    v_cmp_gt_i64_e64 s2, 1, v[2:3]
 ; GFX1250-NEXT:    s_or_b32 vcc_lo, s1, s0
 ; GFX1250-NEXT:    v_and_b32_e32 v7, 0x80, v10
-; GFX1250-NEXT:    s_delay_alu instid0(VALU_DEP_1) | instskip(SKIP_2) | instid1(VALU_DEP_3)
+; GFX1250-NEXT:    v_cmp_gt_i64_e64 s2, 1, v[2:3]
+; GFX1250-NEXT:    s_delay_alu instid0(VALU_DEP_2) | instskip(SKIP_2) | instid1(VALU_DEP_3)
 ; GFX1250-NEXT:    v_or_b32_e32 v8, v8, v7
 ; GFX1250-NEXT:    v_or3_b32 v6, v7, v9, v6
 ; GFX1250-NEXT:    v_or_b32_e32 v3, 0x7c, v7

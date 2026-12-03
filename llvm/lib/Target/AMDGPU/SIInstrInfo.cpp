@@ -70,13 +70,6 @@ using namespace llvm;
 #include "AMDGPUGenInstrInfo.inc"
 
 namespace llvm::AMDGPU {
-struct AMDGPURepeatRateInfo {
-  uint16_t Inst;
-  uint8_t RepeatRate;
-};
-
-#define GET_GFX1250RepeatRateTable_DECL
-#define GET_GFX1250RepeatRateTable_IMPL
 #define GET_ImageDimIntrinsicTable_IMPL
 #define GET_RsrcIntrinsics_IMPL
 #define GET_GFX1250BlockingCyclesTable_DECL
@@ -12137,29 +12130,6 @@ void SIInstrInfo::enforceOperandRCAlignment(MachineInstr &MI,
   Op.setReg(NewVR);
   Op.setSubReg(AMDGPU::sub0);
   MI.addOperand(MachineOperand::CreateReg(NewVR, false, true));
-}
-
-unsigned SIInstrInfo::getRepeatRate(const MachineInstr &MI) const {
-  if (ST.hasGFX1250Insts()) {
-    if (const auto *Entry = AMDGPU::getGFX1250RepeatRateInfo(MI.getOpcode()))
-      return Entry->RepeatRate;
-  }
-
-  if (!SchedModel.hasInstrSchedModel())
-    return 0;
-
-  // The repeat rate is the throughput-limiting resource occupancy: the largest
-  // number of cycles any written processor resource is held.
-  const MCSchedClassDesc *SCDesc = SchedModel.resolveSchedClass(&MI);
-  unsigned RepeatRate = 0;
-  for (TargetSchedModel::ProcResIter
-           PI = SchedModel.getWriteProcResBegin(SCDesc),
-           PE = SchedModel.getWriteProcResEnd(SCDesc);
-       PI != PE; ++PI) {
-    RepeatRate = std::max(RepeatRate, (unsigned)PI->ReleaseAtCycle);
-  }
-
-  return RepeatRate;
 }
 
 bool SIInstrInfo::isGlobalMemoryObject(const MachineInstr *MI) const {

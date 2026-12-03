@@ -606,7 +606,7 @@ InstructionFlavor llvm::AMDGPU::classifyFlavor(const MachineInstr &MI,
     return InstructionFlavor::TRANS;
 
   if (SII.isVALU(MI, /*AllowLDSDMA=*/false)) {
-    if (SII.getRepeatRate(MI) > 1)
+    if (SII.getBlockingCycles(MI) > 1)
       return InstructionFlavor::MultiCycleVALU;
 
     return InstructionFlavor::SingleCycleVALU;
@@ -1157,8 +1157,7 @@ unsigned CandidateHeuristics::getMaxBlockingCycles(const MCSchedClassDesc *SC,
        PI != PE; ++PI) {
     ReleaseAtCycle = std::max(ReleaseAtCycle, (unsigned)PI->ReleaseAtCycle);
   }
-  // RepeatRate is AMDGPU-specific and not part of MCWriteProcResEntry
-  ReleaseAtCycle = std::max(ReleaseAtCycle, SII->getRepeatRate(*MI));
+  ReleaseAtCycle = std::max(ReleaseAtCycle, SII->getBlockingCycles(*MI));
   return ReleaseAtCycle;
 }
 
@@ -1820,15 +1819,15 @@ void CandidateHeuristics::computeRooflineCoExec() {
 
     if (Flavor == InstructionFlavor::MultiCycleVALU) {
       // Producer: multi-cycle VALU (CVT etc) cannot issue within a WMMA
-      // window — it has its own window. RepeatRate cycles total: 1 issue
-      // cycle (self-filled by the CVT itself) plus (RepeatRate-1) shadow
+      // window — it has its own window. BlockingCycles cycles total: 1 issue
+      // cycle (self-filled by the CVT itself) plus (BlockingCycles-1) shadow
       // cycles where math SIMD is blocked but SALU/MEM/CTRL can still
       // issue (StageE-like). Add only the shadow slots to the supply;
       // the issue cycle is consumed by the producer itself. Don't count
       // this MI as a consumer either.
-      unsigned RR = SII->getRepeatRate(MI);
-      if (RR > 1)
-        SlotTypes[CoExecMask::StageE] += RR - 1;
+      unsigned BlockingCycles = SII->getBlockingCycles(MI);
+      if (BlockingCycles > 1)
+        SlotTypes[CoExecMask::StageE] += BlockingCycles - 1;
       continue;
     }
 

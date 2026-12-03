@@ -30,15 +30,15 @@ Lower is better. The `Δ` column is relative to **Off** (negative = faster).
 |---|---:|---:|---:|
 | bf16FA/bf16_fa | 2407 | 1374 | -42.9% |
 | bf16_GEMM/bf16_GEMM | 4569 | 2082 | -54.4% |
-| fo4_GEMM/fp4_GEMM | 824 | 712 | -13.6% |
-| fp8_FA/fp8_fa | 2495 | 1767 | -29.2% |
-| fp8_GEMM/fo8_GEMM | 4185 | 1322 | -68.4% |
+| fo4_GEMM/fp4_GEMM | 824 | 704 | -14.6% |
+| fp8_FA/fp8_fa | 2495 | 1768 | -29.1% |
+| fp8_GEMM/fo8_GEMM | 4185 | 2694 | -35.6% |
 
 ## Summary
 
 - Kernels measured: 9
 - On+tuned vs Off: 9 faster, 0 slower, 0 unchanged
-- Geomean Δ On+tuned vs Off: -37.0%
+- Geomean Δ On+tuned vs Off: -31.8%
 - Median Δ On+tuned vs Off: -30.5%
 
 Geometric mean is used to average per-kernel ratios; it is not skewed by a single large outlier the way an arithmetic mean of percentages is.
