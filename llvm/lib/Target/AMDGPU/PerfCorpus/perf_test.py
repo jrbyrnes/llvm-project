@@ -779,6 +779,15 @@ def generate_report(verbose: bool = False, user_flags: Optional[List[str]] = Non
         print(f"\nWrote {report_file} ({total_kernels} kernels" +
               (f", geomean On vs Off {g:+.1f}%)" if g is not None else ")"))
 
+        for c in corpora:
+            if c not in corpus_data:
+                continue
+            rows_by_source, on_ratios = corpus_data[c]
+            on_config = CORPUS_ON_CONFIG[c]
+            per_corpus_file = _report_file_for_corpus(c)
+            _write_report(per_corpus_file, c, on_config, rows_by_source,
+                          on_ratios, llc_ver, f" --corpus {c}")
+
     return 0
 
 
