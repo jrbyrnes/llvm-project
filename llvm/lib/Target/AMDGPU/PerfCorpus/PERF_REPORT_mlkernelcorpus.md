@@ -19,17 +19,27 @@ Lower is better. The `Δ` column is relative to **Off** (negative = faster).
 
 | Kernel | Off | On | Δ |
 |---|---:|---:|---:|
+<<<<<<< HEAD
 | oai_2_gqa_decode_e4m3_e2m1_b64_q1_k8192 | 768 | 722 | -6.0% |
 | oai_3_gqa_decode_e4m3_e4m3_b64_q1_k32768 | 911 | 797 | -12.5% |
 | oai_4_mqa_decode_e4m3_e4m3_b64_q1_k8192 | 1347 | 1183 | -12.2% |
 | oai_5_mqa_decode_e4m3_e2m1_b64_q1_k8192 | 772 | 645 | -16.5% |
 | oai_6_mqa_decode_e4m3_e4m3_b64_q1_k65536 | 1352 | 1139 | -15.8% |
 | oai_8_mqa_prefill_e4m3_e4m3_b1_q8192_k8192 | 2494 | 1780 | -28.6% |
+=======
+| oai_2_gqa_decode_e4m3_e2m1_b64_q1_k8192 | 768 | 644 | -16.1% |
+| oai_3_gqa_decode_e4m3_e4m3_b64_q1_k32768 | 911 | 727 | -20.2% |
+| oai_4_mqa_decode_e4m3_e4m3_b64_q1_k8192 | 1347 | 1094 | -18.8% |
+| oai_5_mqa_decode_e4m3_e2m1_b64_q1_k8192 | 772 | 670 | -13.2% |
+| oai_6_mqa_decode_e4m3_e4m3_b64_q1_k65536 | 1352 | 1103 | -18.4% |
+| oai_8_mqa_prefill_e4m3_e4m3_b1_q8192_k8192 | 2494 | 1771 | -29.0% |
+>>>>>>> b4670d63dcab ([AMDGPU] Block Carried Latencies all)
 
 ## aiter
 
 | Kernel | Off | On | Δ |
 |---|---:|---:|---:|
+<<<<<<< HEAD
 | deepseek-r1_attention_28 | 1088 | 909 | -16.5% |
 | deepseek-r1_attention_28_helper1 | 1224 | 1070 | -12.6% |
 | deepseek-r1_attention_28_helper2 | 1223 | 1063 | -13.1% |
@@ -49,14 +59,35 @@ Lower is better. The `Δ` column is relative to **Off** (negative = faster).
 | deepseek-r1_gemm_10 | 790 | 819 | +3.7% |
 | deepseek-r1_gemm_11 | 51 | 54 | +5.9% |
 | deepseek-r1_gemm_1_1 | 52 | 53 | +1.9% |
+=======
+| deepseek-r1_attention_28 | 1088 | 915 | -15.9% |
+| deepseek-r1_attention_28_helper1 | 1224 | 983 | -19.7% |
+| deepseek-r1_attention_28_helper2 | 1223 | 1063 | -13.1% |
+| deepseek-r1_attention_28_helper3 | 1113 | 881 | -20.8% |
+| deepseek-r1_attention_28_helper4 | 1226 | 1044 | -14.8% |
+| deepseek-r1_attention_28_helper5 | 1227 | 960 | -21.8% |
+| deepseek-r1_attention_28_helper6 | 1115 | 880 | -21.1% |
+| deepseek-r1_attention_28_helper7 | 1087 | 912 | -16.1% |
+| deepseek-r1_batched_gemm_12 | ERR | ERR | - |
+| deepseek-r1_batched_gemm_13 | ERR | ERR | - |
+| deepseek-r1_batched_gemm_14 | 498 | 389 | -21.9% |
+| deepseek-r1_batched_gemm_16 | ERR | ERR | - |
+| deepseek-r1_batched_gemm_17 | ERR | ERR | - |
+| deepseek-r1_gemm_0 | 343 | 10 | -97.1% |
+| deepseek-r1_gemm_0_1 | 56 | 52 | -7.1% |
+| deepseek-r1_gemm_1 | 393 | 10 | -97.5% |
+| deepseek-r1_gemm_10 | 790 | 817 | +3.4% |
+| deepseek-r1_gemm_11 | 51 | 128 | +151.0% |
+| deepseek-r1_gemm_1_1 | 52 | 52 | +0.0% |
+>>>>>>> b4670d63dcab ([AMDGPU] Block Carried Latencies all)
 | deepseek-r1_gemm_2 | ERR | ERR | - |
 | deepseek-r1_gemm_3 | ERR | ERR | - |
-| deepseek-r1_gemm_3_1 | 56 | 58 | +3.6% |
+| deepseek-r1_gemm_3_1 | 56 | 52 | -7.1% |
 | deepseek-r1_gemm_4 | ERR | ERR | - |
 | deepseek-r1_gemm_5 | ERR | ERR | - |
-| deepseek-r1_gemm_6 | 397 | 516 | +30.0% |
-| deepseek-r1_gemm_7 | 389 | 512 | +31.6% |
-| deepseek-r1_gemm_9 | 790 | 819 | +3.7% |
+| deepseek-r1_gemm_6 | 397 | 510 | +28.5% |
+| deepseek-r1_gemm_7 | 389 | 509 | +30.8% |
+| deepseek-r1_gemm_9 | 790 | 817 | +3.4% |
 | deepseek-r1_moe_18 | 3 | 3 | +0.0% |
 | deepseek-r1_moe_19 | ERR | ERR | - |
 | deepseek-r1_moe_8 | ERR | ERR | - |
@@ -66,6 +97,7 @@ Lower is better. The `Δ` column is relative to **Off** (negative = faster).
 | deepseek-r1_normalization_23 | 13 | 13 | +0.0% |
 | deepseek-r1_normalization_24 | 13 | 13 | +0.0% |
 | deepseek-r1_normalization_25 | 6 | 6 | +0.0% |
+<<<<<<< HEAD
 | deepseek-r1_rope_26 | 593 | 784 | +32.2% |
 | gemma-4_31b_attention_0 | 41 | 40 | -2.4% |
 | gemma-4_31b_attention_1 | 41 | 40 | -2.4% |
@@ -77,12 +109,26 @@ Lower is better. The `Δ` column is relative to **Off** (negative = faster).
 | gpt-oss_120b_attention_7_helper5 | 1426 | 1284 | -10.0% |
 | gpt-oss_120b_attention_8 | 49 | 45 | -8.2% |
 | gpt-oss_120b_gemm_0 | 48 | 51 | +6.2% |
+=======
+| deepseek-r1_rope_26 | 593 | 732 | +23.4% |
+| gemma-4_31b_attention_0 | 41 | 40 | -2.4% |
+| gemma-4_31b_attention_1 | 41 | 40 | -2.4% |
+| gpt-oss_120b_attention_7 | 1567 | 1205 | -23.1% |
+| gpt-oss_120b_attention_7_helper1 | 1425 | 1214 | -14.8% |
+| gpt-oss_120b_attention_7_helper2 | 1417 | 1211 | -14.5% |
+| gpt-oss_120b_attention_7_helper3 | 1466 | 1102 | -24.8% |
+| gpt-oss_120b_attention_7_helper4 | 1429 | 1214 | -15.0% |
+| gpt-oss_120b_attention_7_helper5 | 1426 | 1262 | -11.5% |
+| gpt-oss_120b_attention_8 | 49 | 46 | -6.1% |
+| gpt-oss_120b_gemm_0 | 48 | 50 | +4.2% |
+>>>>>>> b4670d63dcab ([AMDGPU] Block Carried Latencies all)
 | gpt-oss_120b_gemm_1 | 2 | 2 | +0.0% |
 | gpt-oss_120b_gemm_2 | 4 | 4 | +0.0% |
 | gpt-oss_120b_normalization_4 | 8 | 9 | +12.5% |
 | gpt-oss_120b_normalization_5 | 13 | 13 | +0.0% |
 | gpt-oss_120b_rope_6 | ERR | ERR | - |
 | kimi-k2_thinking_attention_19 | 1223 | 1063 | -13.1% |
+<<<<<<< HEAD
 | kimi-k2_thinking_attention_19_helper1 | 1226 | 1062 | -13.4% |
 | kimi-k2_thinking_attention_19_helper2 | 1113 | 903 | -18.9% |
 | kimi-k2_thinking_attention_19_helper3 | 1087 | 911 | -16.2% |
@@ -105,6 +151,30 @@ Lower is better. The `Δ` column is relative to **Off** (negative = faster).
 | llama3_405b_gemm_1 | 517 | 500 | -3.3% |
 | llama3_405b_gemm_4 | 792 | 817 | +3.2% |
 | llama3_405b_gemm_5 | 792 | 817 | +3.2% |
+=======
+| kimi-k2_thinking_attention_19_helper1 | 1226 | 1044 | -14.8% |
+| kimi-k2_thinking_attention_19_helper2 | 1113 | 881 | -20.8% |
+| kimi-k2_thinking_attention_19_helper3 | 1087 | 912 | -16.1% |
+| kimi-k2_thinking_attention_19_helper4 | 1088 | 915 | -15.9% |
+| kimi-k2_thinking_attention_19_helper6 | 1115 | 880 | -21.1% |
+| kimi-k2_thinking_attention_19_helper8 | 1224 | 983 | -19.7% |
+| kimi-k2_thinking_attention_19_helper9 | 1227 | 960 | -21.8% |
+| kimi-k2_thinking_gemm_5 | ERR | ERR | - |
+| kimi-k2_thinking_gemm_6 | 349 | 10 | -97.1% |
+| kimi-k2_thinking_rope_17 | 593 | 732 | +23.4% |
+| kimi-k2_thinking_rope_18 | 16 | 17 | +6.2% |
+| llama3_405b_attention_11 | 1965 | 1748 | -11.0% |
+| llama3_405b_attention_11_helper1 | 1976 | 1687 | -14.6% |
+| llama3_405b_attention_11_helper2 | 1938 | 1672 | -13.7% |
+| llama3_405b_attention_11_helper3 | 1974 | 1686 | -14.6% |
+| llama3_405b_attention_11_helper5 | 1960 | 1741 | -11.2% |
+| llama3_405b_attention_11_helper6 | 1808 | 1542 | -14.7% |
+| llama3_405b_attention_12 | 43 | 40 | -7.0% |
+| llama3_405b_gemm_0 | 517 | 500 | -3.3% |
+| llama3_405b_gemm_1 | 517 | 500 | -3.3% |
+| llama3_405b_gemm_4 | 792 | 815 | +2.9% |
+| llama3_405b_gemm_5 | 792 | 810 | +2.3% |
+>>>>>>> b4670d63dcab ([AMDGPU] Block Carried Latencies all)
 | llama3_405b_normalization_8 | 6 | 6 | +0.0% |
 | llama3_405b_normalization_9 | 13 | 14 | +7.7% |
 | llama3_405b_rope_10 | ERR | ERR | - |
@@ -117,8 +187,13 @@ Lower is better. The `Δ` column is relative to **Off** (negative = faster).
 | llama3_70b_attention_12 | 43 | 40 | -7.0% |
 | llama3_70b_gemm_0 | 516 | 500 | -3.1% |
 | llama3_70b_gemm_1 | 517 | 500 | -3.3% |
+<<<<<<< HEAD
 | llama3_70b_gemm_4 | 792 | 817 | +3.2% |
 | llama3_70b_gemm_5 | 792 | 817 | +3.2% |
+=======
+| llama3_70b_gemm_4 | 792 | 815 | +2.9% |
+| llama3_70b_gemm_5 | 792 | 810 | +2.3% |
+>>>>>>> b4670d63dcab ([AMDGPU] Block Carried Latencies all)
 | llama3_70b_normalization_9 | 13 | 13 | +0.0% |
 | llama3_70b_rope_10 | ERR | ERR | - |
 | llama3_8b_attention_11 | 1974 | 1660 | -15.9% |
@@ -131,7 +206,7 @@ Lower is better. The `Δ` column is relative to **Off** (negative = faster).
 | llama3_8b_gemm_0 | 516 | 500 | -3.1% |
 | llama3_8b_gemm_1 | 517 | 500 | -3.3% |
 | llama3_8b_gemm_4 | ERR | ERR | - |
-| llama3_8b_gemm_5 | 790 | 819 | +3.7% |
+| llama3_8b_gemm_5 | 790 | 817 | +3.4% |
 | llama3_8b_normalization_9 | 13 | 13 | +0.0% |
 | llama3_8b_rope_10 | ERR | ERR | - |
 | llama4_maverick_attention_7 | 1976 | 1660 | -16.0% |
@@ -161,6 +236,7 @@ Lower is better. The `Δ` column is relative to **Off** (negative = faster).
 
 | Kernel | Off | On | Δ |
 |---|---:|---:|---:|
+<<<<<<< HEAD
 | best_fa_decode_mxfp_e4m3_e4m3_gqa_b64_q1_k8192 | 905 | 754 | -16.7% |
 | best_fa_prefill_fp16_pipeline_gqa_seqlen_8192 | 4197 | 8395 | +100.0% |
 | best_fa_prefill_mxfp_e4m3_e4m3_gqa_b1_q8192_k8192 | 2494 | 1780 | -28.6% |
@@ -173,6 +249,20 @@ Lower is better. The `Δ` column is relative to **Off** (negative = faster).
 | best_streamk_gemm_fp16_8192x8192x8192_f16_streamk_prefetch | 4 | 4 | +0.0% |
 | best_swiglu_m_4096_n_8192_production | 1559 | 1193 | -23.5% |
 | best_topk_n_tokens_4096_n_expts_256_k_32_production | 1264 | 1263 | -0.1% |
+=======
+| best_fa_decode_mxfp_e4m3_e4m3_gqa_b64_q1_k8192 | 905 | 673 | -25.6% |
+| best_fa_prefill_fp16_pipeline_gqa_seqlen_8192 | 4197 | 1374 | -67.3% |
+| best_fa_prefill_mxfp_e4m3_e4m3_gqa_b1_q8192_k8192 | 2494 | 1776 | -28.8% |
+| best_gemm_fp16_decode_m_1_n_4096_k_4096_f16_gemm_default | 4796 | 2291 | -52.2% |
+| best_gemm_fp8_8192x8192x8192_mxfp_gemm_slicemnk | 1660 | 1064 | -35.9% |
+| best_gemm_mxfp4_8192x8192x8192_warp_pipeline | 344 | 342 | -0.6% |
+| best_layer_norm_m_4096_n_8192_tutorial | 614 | 609 | -0.8% |
+| best_reduce_m_4096_n_8192_production | 519 | 531 | +2.3% |
+| best_softmax_m_4096_n_8192_tutorial | 569 | 934 | +64.1% |
+| best_streamk_gemm_fp16_8192x8192x8192_f16_streamk_prefetch | 4 | 4 | +0.0% |
+| best_swiglu_m_4096_n_8192_production | 1559 | 1124 | -27.9% |
+| best_topk_n_tokens_4096_n_expts_256_k_32_production | 1264 | 1295 | +2.5% |
+>>>>>>> b4670d63dcab ([AMDGPU] Block Carried Latencies all)
 
 ## gluon
 
@@ -195,6 +285,7 @@ Lower is better. The `Δ` column is relative to **Off** (negative = faster).
 | f16_gemm_warp-specialized_m_16384_n_4096_k_8192 | 1 | 2 | +100.0% |
 | f16_gemm_warp-specialized_m_1_n_4096_k_4096 | 1 | 2 | +100.0% |
 | moe_small_bf16_mx4_baseline_batch_256_expts_8 | ERR | ERR | - |
+<<<<<<< HEAD
 | mxfp_fa_gqa_decode_e4m3_e2m1_b64_q1_k32768_hq64_hk2 | 775 | 715 | -7.7% |
 | mxfp_fa_gqa_prefill_e4m3_e2m1_b1_q1024_k1024_hq64_hk2 | 2462 | 3401 | +38.1% |
 | mxfp_fa_gqa_prefill_e4m3_e2m1_b1_q1024_k1024_hq64_hk8 | 2462 | 3407 | +38.4% |
@@ -239,6 +330,52 @@ Lower is better. The `Δ` column is relative to **Off** (negative = faster).
 | mxfp_gemm_fp8_mxfp4_slicek_m_16384_n_4096_k_8192 | 1972 | 2168 | +9.9% |
 | mxfp_gemm_fp8_mxfp4_slicemnk_m_16384_n_4096_k_8192 | 1944 | 2191 | +12.7% |
 | mxfp_gemm_fp8_mxfp4_slicenk_m_16384_n_4096_k_8192 | 1970 | 1094 | -44.5% |
+=======
+| mxfp_fa_gqa_decode_e4m3_e2m1_b64_q1_k32768_hq64_hk2 | 775 | 649 | -16.3% |
+| mxfp_fa_gqa_prefill_e4m3_e2m1_b1_q1024_k1024_hq64_hk2 | 2462 | 1795 | -27.1% |
+| mxfp_fa_gqa_prefill_e4m3_e2m1_b1_q1024_k1024_hq64_hk8 | 2462 | 1804 | -26.7% |
+| mxfp_fa_gqa_prefill_e4m3_e2m1_b1_q4096_k4096_hq64_hk2 | 2467 | 1797 | -27.2% |
+| mxfp_fa_gqa_prefill_e4m3_e2m1_b1_q4096_k4096_hq64_hk8 | 2464 | 1802 | -26.9% |
+| mxfp_fa_gqa_prefill_e4m3_e2m1_b1_q8192_k8192_hq64_hk2 | 2461 | 1802 | -26.8% |
+| mxfp_fa_gqa_prefill_e4m3_e2m1_b1_q8192_k8192_hq64_hk8 | 2461 | 1796 | -27.0% |
+| mxfp_fa_gqa_prefill_e4m3_e4m3_b1_q1024_k1024_hq64_hk2 | 2498 | 1766 | -29.3% |
+| mxfp_fa_gqa_prefill_e4m3_e4m3_b1_q1024_k1024_hq64_hk8 | 2490 | 1785 | -28.3% |
+| mxfp_fa_gqa_prefill_e4m3_e4m3_b1_q4096_k4096_hq64_hk2 | 2492 | 1768 | -29.1% |
+| mxfp_fa_gqa_prefill_e4m3_e4m3_b1_q4096_k4096_hq64_hk8 | 2491 | 1779 | -28.6% |
+| mxfp_fa_gqa_prefill_e4m3_e4m3_b1_q8192_k8192_hq64_hk8 | 2493 | 1785 | -28.4% |
+| mxfp_fa_gqa_prefill_e4m3_e5m2_b1_q1024_k1024_hq64_hk2 | 2498 | 1766 | -29.3% |
+| mxfp_fa_gqa_prefill_e4m3_e5m2_b1_q1024_k1024_hq64_hk8 | 2490 | 1785 | -28.3% |
+| mxfp_fa_gqa_prefill_e4m3_e5m2_b1_q4096_k4096_hq64_hk2 | 2492 | 1768 | -29.1% |
+| mxfp_fa_gqa_prefill_e4m3_e5m2_b1_q4096_k4096_hq64_hk8 | 2491 | 1779 | -28.6% |
+| mxfp_fa_gqa_prefill_e4m3_e5m2_b1_q8192_k8192_hq64_hk2 | 2494 | 1776 | -28.8% |
+| mxfp_fa_gqa_prefill_e4m3_e5m2_b1_q8192_k8192_hq64_hk8 | 2493 | 1785 | -28.4% |
+| mxfp_fa_mha_prefill_e4m3_e2m1_b1_q1024_k1024_hq64_hk64 | 2463 | 1797 | -27.0% |
+| mxfp_fa_mha_prefill_e4m3_e2m1_b1_q4096_k4096_hq64_hk64 | 2465 | 1802 | -26.9% |
+| mxfp_fa_mha_prefill_e4m3_e2m1_b1_q8192_k8192_hq64_hk64 | 2465 | 1802 | -26.9% |
+| mxfp_fa_mha_prefill_e4m3_e4m3_b1_q1024_k1024_hq64_hk64 | 2495 | 1768 | -29.1% |
+| mxfp_fa_mha_prefill_e4m3_e4m3_b1_q4096_k4096_hq64_hk64 | 2498 | 1763 | -29.4% |
+| mxfp_fa_mha_prefill_e4m3_e4m3_b1_q8192_k8192_hq64_hk64 | 2497 | 1762 | -29.4% |
+| mxfp_fa_mha_prefill_e4m3_e5m2_b1_q1024_k1024_hq64_hk64 | 2495 | 1768 | -29.1% |
+| mxfp_fa_mha_prefill_e4m3_e5m2_b1_q4096_k4096_hq64_hk64 | 2498 | 1763 | -29.4% |
+| mxfp_fa_mha_prefill_e4m3_e5m2_b1_q8192_k8192_hq64_hk64 | 2497 | 1762 | -29.4% |
+| mxfp_fa_mqa_decode_e4m3_e2m1_b64_q1_k32768_hq64_hk1 | 1228 | 904 | -26.4% |
+| mxfp_fa_mqa_decode_e4m3_e4m3_b64_q1_k32768_hq64_hk1 | 1349 | 1083 | -19.7% |
+| mxfp_fa_mqa_prefill_e4m3_e2m1_b1_q1024_k1024_hq64_hk1 | 2462 | 1795 | -27.1% |
+| mxfp_fa_mqa_prefill_e4m3_e2m1_b1_q4096_k4096_hq64_hk1 | 2467 | 1797 | -27.2% |
+| mxfp_fa_mqa_prefill_e4m3_e2m1_b1_q8192_k8192_hq64_hk1 | 2466 | 1802 | -26.9% |
+| mxfp_fa_mqa_prefill_e4m3_e4m3_b1_q1024_k1024_hq64_hk1 | 2494 | 1776 | -28.8% |
+| mxfp_fa_mqa_prefill_e4m3_e4m3_b1_q4096_k4096_hq64_hk1 | 2492 | 1769 | -29.0% |
+| mxfp_fa_mqa_prefill_e4m3_e5m2_b1_q1024_k1024_hq64_hk1 | 2494 | 1776 | -28.8% |
+| mxfp_fa_mqa_prefill_e4m3_e5m2_b1_q4096_k4096_hq64_hk1 | 2492 | 1769 | -29.0% |
+| mxfp_fa_mqa_prefill_e4m3_e5m2_b1_q8192_k8192_hq64_hk1 | 2494 | 1771 | -29.0% |
+| mxfp_gemm_fp8_fp8_baseline_m_16384_n_4096_k_8192 | 1284 | 718 | -44.1% |
+| mxfp_gemm_fp8_fp8_slicek_m_16384_n_4096_k_8192 | 1621 | 1124 | -30.7% |
+| mxfp_gemm_fp8_fp8_slicenk_m_16384_n_4096_k_8192 | 1561 | 1076 | -31.1% |
+| mxfp_gemm_fp8_mxfp4_baseline_m_16384_n_4096_k_8192 | 1299 | 657 | -49.4% |
+| mxfp_gemm_fp8_mxfp4_slicek_m_16384_n_4096_k_8192 | 1439 | 1061 | -26.3% |
+| mxfp_gemm_fp8_mxfp4_slicemnk_m_16384_n_4096_k_8192 | 1418 | 1054 | -25.7% |
+| mxfp_gemm_fp8_mxfp4_slicenk_m_16384_n_4096_k_8192 | 1447 | 1054 | -27.2% |
+>>>>>>> b4670d63dcab ([AMDGPU] Block Carried Latencies all)
 | mxfp_gemm_mxfp4_mxfp4_baseline_m_16384_n_4096_k_8192 | 936 | 400 | -57.3% |
 | mxfp_gemm_mxfp4_mxfp4_slicek_m_16384_n_4096_k_8192 | 820 | 756 | -7.8% |
 | mxfp_gemm_mxfp4_mxfp4_slicemnk_m_16384_n_4096_k_8192 | 822 | 602 | -26.8% |
@@ -247,6 +384,7 @@ Lower is better. The `Δ` column is relative to **Off** (negative = faster).
 | warp_pipeline_gemm_bf16_m_4096_n_4096_k_4096 | 555 | 556 | +0.2% |
 | warp_pipeline_gemm_bf16_m_8192_n_4096_k_4096 | 555 | 556 | +0.2% |
 | warp_pipeline_gemm_bf16_m_8192_n_8192_k_8192 | 555 | 556 | +0.2% |
+<<<<<<< HEAD
 | warp_pipeline_gemm_fp8_mxfp4_m_4096_n_4096_k_4096 | 342 | 338 | -1.2% |
 | warp_pipeline_gemm_fp8_mxfp4_m_8192_n_4096_k_4096 | 342 | 338 | -1.2% |
 | warp_pipeline_gemm_fp8_mxfp4_m_8192_n_8192_k_8192 | 342 | 338 | -1.2% |
@@ -255,6 +393,16 @@ Lower is better. The `Δ` column is relative to **Off** (negative = faster).
 | warp_pipeline_gemm_mxfp8_m_4096_n_4096_k_4096 | 327 | 326 | -0.3% |
 | warp_pipeline_gemm_mxfp8_m_8192_n_4096_k_4096 | 327 | 326 | -0.3% |
 | warp_pipeline_gemm_mxfp8_m_8192_n_8192_k_8192 | 327 | 326 | -0.3% |
+=======
+| warp_pipeline_gemm_fp8_mxfp4_m_4096_n_4096_k_4096 | 342 | 335 | -2.0% |
+| warp_pipeline_gemm_fp8_mxfp4_m_8192_n_4096_k_4096 | 342 | 335 | -2.0% |
+| warp_pipeline_gemm_fp8_mxfp4_m_8192_n_8192_k_8192 | 342 | 335 | -2.0% |
+| warp_pipeline_gemm_mxfp4_m_4096_n_4096_k_4096 | 344 | 342 | -0.6% |
+| warp_pipeline_gemm_mxfp4_m_8192_n_4096_k_4096 | 344 | 342 | -0.6% |
+| warp_pipeline_gemm_mxfp8_m_4096_n_4096_k_4096 | 327 | 324 | -0.9% |
+| warp_pipeline_gemm_mxfp8_m_8192_n_4096_k_4096 | 327 | 324 | -0.9% |
+| warp_pipeline_gemm_mxfp8_m_8192_n_8192_k_8192 | 327 | 324 | -0.9% |
+>>>>>>> b4670d63dcab ([AMDGPU] Block Carried Latencies all)
 
 ## triton
 
@@ -288,6 +436,7 @@ Lower is better. The `Δ` column is relative to **Off** (negative = faster).
 | persistent_gemm_fp16_m_4096_n_4096_k_4096_helper9 | 2083 | 1357 | -34.9% |
 | production_compaction_b_4096_k_256 | ERR | ERR | - |
 | production_compaction_b_4096_k_64 | ERR | ERR | - |
+<<<<<<< HEAD
 | production_matmul_bf16_m_16384_n_4096_k_8192 | 629 | 500 | -20.5% |
 | production_matmul_bf16_m_1_n_4096_k_4096 | 1768 | 1422 | -19.6% |
 | production_matmul_fp16_m_16384_n_4096_k_8192 | 629 | 500 | -20.5% |
@@ -300,14 +449,34 @@ Lower is better. The `Δ` column is relative to **Off** (negative = faster).
 | seeded_dropout_n_1024 | ERR | ERR | - |
 | tutorial_fa_causal_seqlen_1024_short | 986 | 853 | -13.5% |
 | tutorial_gemm_bf16_m_16384_n_4096_k_8192 | 538 | 329 | -38.8% |
+=======
+| production_matmul_bf16_m_16384_n_4096_k_8192 | 629 | 498 | -20.8% |
+| production_matmul_bf16_m_1_n_4096_k_4096 | 1768 | 1428 | -19.2% |
+| production_matmul_fp16_m_16384_n_4096_k_8192 | 629 | 498 | -20.8% |
+| production_matmul_fp16_m_1_n_4096_k_4096 | 1768 | 1428 | -19.2% |
+| production_reduce_m_4096_n_1024 | 519 | 531 | +2.3% |
+| production_reduce_m_4096_n_32768 | 519 | 531 | +2.3% |
+| production_reduce_m_4096_n_4096 | 519 | 531 | +2.3% |
+| production_topk_n_tokens_4096_n_expts_256_k_16 | 1196 | 1202 | +0.5% |
+| production_topk_n_tokens_4096_n_expts_64_k_8 | 272 | 356 | +30.9% |
+| seeded_dropout_n_1024 | ERR | ERR | - |
+| tutorial_fa_causal_seqlen_1024_short | 986 | 851 | -13.7% |
+| tutorial_gemm_bf16_m_16384_n_4096_k_8192 | 538 | 323 | -40.0% |
+>>>>>>> b4670d63dcab ([AMDGPU] Block Carried Latencies all)
 | vector_add_n_1024 | ERR | ERR | - |
 
 ## Summary
 
 - Kernels measured: 262
+<<<<<<< HEAD
 - On vs Off: 172 faster, 49 slower, 16 unchanged
 - Geomean Δ On vs Off: -12.5%
 - Median Δ On vs Off: -13.1%
+=======
+- On vs Off: 191 faster, 27 slower, 19 unchanged
+- Geomean Δ On vs Off: -20.4%
+- Median Δ On vs Off: -14.7%
+>>>>>>> b4670d63dcab ([AMDGPU] Block Carried Latencies all)
 
 Geometric mean is used to average per-kernel ratios; it is not skewed by a single large outlier the way an arithmetic mean of percentages is.
 
