@@ -451,6 +451,10 @@ static cl::opt<unsigned> LIRPPinPercent(
     "amdgpu-lirp-pin-percent", cl::Hidden, cl::init(200),
     cl::desc("Pinned memory pressure percent used in LIRP fallback stage"));
 
+static cl::opt<bool> ApplyCarriedLatencyAllHeuristic(
+    "amdgpu-carried-latency-all-heur", cl::Hidden, cl::init(true),
+    cl::desc("Whether or not to use experimental heuristic to set CarriedLatencies to All"));
+
 // Resolve the effort level for \p F: an explicit function attribute wins over
 // the command-line flag (which defaults to Fast).
 static CoexecLookaheadEffort getCoexecLookaheadEffort(const Function &F) {
@@ -1819,6 +1823,15 @@ unsigned CandidateHeuristics::getCarriedLatency(SUnit *SU) {
 void CandidateHeuristics::collectRegionSummary() {
   if (!SchedModel || !SchedModel->hasInstrSchedModel())
     return;
+  
+  RegionCarriedLatency = CarriedLatency::Off;
+
+
+  for (auto &SU : DAG->SUnits) {
+    MachineInstr *MI = SU.getInstr();
+    const InstructionFlavor Flavor = classifyFlavor(*MI, *SII);
+    HWUInfo[(int)(Flavor)].insert(&SU, getHWUICyclesForMI(MI));
+  }
 
   if (BlockCarriedLatency.getNumOccurrences())
     RegionCarriedLatency = BlockCarriedLatency;
@@ -1826,6 +1839,12 @@ void CandidateHeuristics::collectRegionSummary() {
   if (!BlockCarriedLatency.getNumOccurrences()) {
     SmallVector<SUnit *, 16> RegionWMMAs;
 
+
+    unsigned VALUCycles = getHWUIFromFlavor(InstructionFlavor::MultiCycleVALU)->getTotalCycles() + getHWUIFromFlavor(InstructionFlavor::SingleCycleVALU)->getTotalCycles() + getHWUIFromFlavor(InstructionFlavor::TRANS)->getTotalCycles();
+    unsigned WMMACycles = getHWUIFromFlavor(InstructionFlavor::WMMA)->getTotalCycles();
+
+
+    if (WMMACycles > VALUCycles) {
     for (auto &SU : DAG->SUnits) {
       if (!SU.getInstr())
         continue;
@@ -1859,10 +1878,15 @@ void CandidateHeuristics::collectRegionSummary() {
     }
   }
 
+  else if (ApplyCarriedLatencyAllHeuristic) {
+    RegionCarriedLatency = CarriedLatency::All;
+  }
+
+  }
+  
+
   for (auto &SU : DAG->SUnits) {
     MachineInstr *MI = SU.getInstr();
-    const InstructionFlavor Flavor = classifyFlavor(*MI, *SII);
-    HWUInfo[(int)(Flavor)].insert(&SU, getHWUICyclesForMI(MI));
     unsigned CarriedLatency = getCarriedLatency(&SU);
     if (CarriedLatency)
       CarriedLatencies[MI] = CarriedLatency;
