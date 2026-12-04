@@ -15,6 +15,7 @@
 #define LLVM_LIB_TARGET_AMDGPU_AMDGPUCOEXECSCHEDSTRATEGY_H
 
 #include "AMDGPUCoExecInfo.h"
+#include "GCNGapTracker.h"
 #include "GCNSchedStrategy.h"
 #include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/DenseSet.h"
@@ -495,6 +496,15 @@ protected:
   /// reduction as we schedule instructions.
   void recordLoopTopConsumption(SUnit *SU);
 
+  /// Pinned-pressure model:
+  /// A gapped vreg is a live-in VGPR whose value dies inside the region
+  /// and is redefined later in it (typically a loop-carried tile).
+  /// The gap in its live interval is normally free for instant RP.
+  /// Setting PinPercent other than zero results in counting the vreg's
+  /// width as live in its gaps (see GCNGapTracker).
+  unsigned PinPercent = 0;
+  GCNGapTracker Gaps;
+
   // Treat structural, latency, buffer-full, carried-latency, and fence stalls
   // as a single scheduling cost for the current cycle.
   struct StallCosts {
@@ -594,6 +604,11 @@ public:
   void initialize(ScheduleDAGMI *DAG, const TargetSchedModel *SchedModel,
                   const TargetRegisterInfo *TRI,
                   const MachineLoopInfo *MLI = nullptr);
+
+  /// Set up the pinned-pressure model for the region.
+  void initPinnedPressure(unsigned Percent);
+  /// \returns number of pinned VGPRs if \p SU is scheduled next.
+  unsigned getPinnedVGPRs(const SUnit *SU) const;
 
   /// Given a \p Flavor , find the corresponding HardwareUnit. \returns the
   /// mapped HardwareUnit.
@@ -703,6 +718,9 @@ protected:
                          const RegPressureTracker &RPTracker,
                          SchedCandidate &Cand, bool &PickedPending,
                          bool IsBottomUp);
+  /// Count the VGPRs in live-interval gaps (pinned pressure) towards the VGPR
+  /// excess of \p Cand.
+  void addPinnedPressure(SchedCandidate &Cand);
 
 public:
   AMDGPUCoExecSchedStrategy(const MachineSchedContext *C);
