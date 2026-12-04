@@ -128,6 +128,7 @@ add_llvm_target(AMDGPUCodeGen
   R600MachineCFGStructurizer.cpp
   GCNCreateVOPD.cpp
   GCNDPPCombine.cpp
+  GCNGapTracker.cpp
   GCNHazardRecognizer.cpp
   GCNILPSched.cpp
   GCNIterativeScheduler.cpp
