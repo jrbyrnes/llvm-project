@@ -499,10 +499,9 @@ def llc_version(llc_path: Path) -> str:
         return "unknown"
 
 
-def measure_config(llc_path: Path, ll_file: Path, config: Config, user_flags: Optional[List[str]] = None) -> Tuple[Optional[int], Optional[str]]:
+def measure_config(llc_path: Path, ll_file: Path, config: Config, user_flags: Optional[List[str]] = None) -> Tuple[Optional[int], int, Optional[str]]:
     """Measure warm cycles for one file under one config (full warm cycles, not sched-only)."""
-    warm_cycles, _, error = run_llc(llc_path, ll_file, config, sched_only=False, user_flags=user_flags)
-    return warm_cycles, error
+    return run_llc(llc_path, ll_file, config, sched_only=False, user_flags=user_flags)
 
 
 def _pct(new: Optional[int], base: Optional[int]) -> Optional[float]:
@@ -636,7 +635,7 @@ def generate_report(verbose: bool = False, user_flags: Optional[List[str]] = Non
     from collections import OrderedDict
 
     # Collect measurements grouped by corpus, then by source.
-    # corpus_data[corpus_name] = (rows_by_source, on_ratios)
+    # corpus_data[corpus_name] = (rows_by_source, on_ratios, spill_results)
     corpus_data: Dict[str, Tuple["OrderedDict[str, list]", List[float]]] = {}
 
     for c in corpora:
@@ -651,6 +650,7 @@ def generate_report(verbose: bool = False, user_flags: Optional[List[str]] = Non
 
         rows_by_source: "OrderedDict[str, list]" = OrderedDict()
         on_ratios: List[float] = []
+        spill_results: List[TestResult] = []
 
         for corpus_name, ll_file in test_files:
             test_name = get_test_name(corpus_name, ll_file)
@@ -663,19 +663,25 @@ def generate_report(verbose: bool = False, user_flags: Optional[List[str]] = Non
             kernel = str(Path(kernel).with_suffix(""))
 
             cycles = {}
+            spill_count = 0
             for cfg in report_configs:
                 if verbose:
                     print(f"  {test_name} [{cfg.label}]...", end=" ", flush=True)
-                cyc, err = measure_config(llc_path, ll_file, cfg, user_flags=user_flags)
+                cyc, spills, err = measure_config(llc_path, ll_file, cfg, user_flags=user_flags)
                 cycles[cfg.key] = cyc
+                if cfg.key == on_key:
+                    spill_count = spills
                 if verbose:
                     print(f"{cyc if cyc is not None else 'ERR: ' + (err or '')}")
             rows_by_source.setdefault(source, []).append((kernel, cycles))
+            spill_results.append(TestResult(name=test_name, warm_cycles=None,
+                                            baseline_cycles=None, passed=True,
+                                            vgpr_spill_count=spill_count))
             off = cycles.get("off")
             if off and off > 0 and cycles.get(on_key):
                 on_ratios.append(cycles[on_key] / off)
 
-        corpus_data[c] = (rows_by_source, on_ratios)
+        corpus_data[c] = (rows_by_source, on_ratios, spill_results)
 
     if not corpus_data:
         print("No test files found!")
@@ -684,7 +690,7 @@ def generate_report(verbose: bool = False, user_flags: Optional[List[str]] = Non
     if corpus is not None:
         # Single corpus: write PERF_REPORT_<corpus>.md
         c = corpus
-        rows_by_source, on_ratios = corpus_data[c]
+        rows_by_source, on_ratios, spill_results = corpus_data[c]
         report_file = _report_file_for_corpus(c)
         on_config = CORPUS_ON_CONFIG[c]
         _write_report(report_file, c, on_config, rows_by_source, on_ratios,
@@ -721,7 +727,7 @@ def generate_report(verbose: bool = False, user_flags: Optional[List[str]] = Non
         for c in corpora:
             if c not in corpus_data:
                 continue
-            rows_by_source, on_ratios = corpus_data[c]
+            rows_by_source, on_ratios, _ = corpus_data[c]
             on_config = CORPUS_ON_CONFIG[c]
             on_key = on_config.key
             on_label = on_config.label
@@ -782,11 +788,21 @@ def generate_report(verbose: bool = False, user_flags: Optional[List[str]] = Non
         for c in corpora:
             if c not in corpus_data:
                 continue
-            rows_by_source, on_ratios = corpus_data[c]
+            rows_by_source, on_ratios, _ = corpus_data[c]
             on_config = CORPUS_ON_CONFIG[c]
             per_corpus_file = _report_file_for_corpus(c)
             _write_report(per_corpus_file, c, on_config, rows_by_source,
                           on_ratios, llc_ver, f" --corpus {c}")
+
+    existing_spills = []
+    if SPILLS_FILE.exists():
+        with open(SPILLS_FILE) as f:
+            existing_spills = json.load(f)
+    all_spill_results = []
+    for c in corpus_data:
+        _, _, spill_results = corpus_data[c]
+        all_spill_results.extend(spill_results)
+    save_spills(all_spill_results, existing_spills, corpus=corpus)
 
     return 0
 
