@@ -1348,6 +1348,8 @@ namespace VirtRegFlag {
 enum Register_Flag : uint8_t {
   // Register operand in a whole-wave mode operation.
   WWM_REG = 1 << 0,
+  // WMMA accumulator carried around a loop that needs more than v0-v255.
+  LOOP_CARRIED_ACC = 1 << 1,
 };
 
 } // namespace VirtRegFlag
