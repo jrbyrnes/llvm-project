@@ -32,17 +32,13 @@
 
 #include "GCNPreRAOptimizations.h"
 #include "AMDGPU.h"
-#include "AMDGPUCoExecInfo.h"
 #include "GCNPreRAAntiHints.h"
-#include "GCNRegPressure.h"
 #include "GCNSubtarget.h"
 #include "MCTargetDesc/AMDGPUMCTargetDesc.h"
 #include "SIInstrInfo.h"
 #include "SIMachineFunctionInfo.h"
 #include "SIRegisterInfo.h"
 #include "llvm/ADT/DenseSet.h"
-#include "llvm/ADT/MapVector.h"
-#include "llvm/ADT/SetVector.h"
 #include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/CodeGen/LiveIntervals.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
@@ -63,8 +59,7 @@ static cl::opt<bool>
 
 static cl::opt<bool> EnableLoopCarriedAcc(
     "amdgpu-loop-carried-acc", cl::Hidden,
-    cl::desc("Raise the spill weight of loop-carried WMMA accumulators and "
-             "steer them above v255."),
+    cl::desc("Raise the spill weight of loop-carried WMMA accumulators."),
     cl::init(true));
 
 namespace {
@@ -354,21 +349,11 @@ bool GCNPreRAOptimizationsImpl::isCarriedAround(const MachineInstr &MI,
 }
 
 // Flag the accumulators of WMMAs that are carried around a loop, so that
-// SIRegisterInfo can raise their spill weight and steer them above v255.
+// SIRegisterInfo can raise their spill weight.
 // Flags propagate to split products, so no later pass has to repeat this.
 void GCNPreRAOptimizationsImpl::markLoopCarriedAccumulators(
     MachineFunction &MF) {
-  // Accumulators of different loops in one nest can be live at the same
-  // time, so they are gated together, per outermost loop.
-  struct LoopNest {
-    SmallSetVector<Register, 32> Accs;
-    // Loops that some accumulator is carried around.
-    SmallSetVector<const MachineLoop *, 4> Loops;
-  };
-  MapVector<const MachineLoop *, LoopNest> Nests;
-  // A register already found carried in a loop is not checked again there.
-  // One register can hold unrelated values, so only some of its WMMAs in a
-  // loop may be carried.
+  SIMachineFunctionInfo *MFI = MF.getInfo<SIMachineFunctionInfo>();
   SmallDenseSet<std::pair<Register, const MachineLoop *>, 32> Carried;
   for (MachineBasicBlock &MBB : MF) {
     const MachineLoop *Loop = MLI->getLoopFor(&MBB);
@@ -382,54 +367,13 @@ void GCNPreRAOptimizationsImpl::markLoopCarriedAccumulators(
           !LIS->hasInterval(Dst.getReg()) ||
           Carried.contains({Dst.getReg(), Loop}))
         continue;
-      LoopNest *Nest = nullptr;
       for (const MachineLoop *L = Loop; L; L = L->getParentLoop()) {
         if (!isCarriedAround(MI, *L))
           continue;
         Carried.insert({Dst.getReg(), L});
-        if (!Nest)
-          Nest = &Nests[Loop->getOutermostLoop()];
-        Nest->Loops.insert(L);
+        MFI->setFlag(Dst.getReg(), AMDGPU::VirtRegFlag::LOOP_CARRIED_ACC);
       }
-      if (Nest)
-        Nest->Accs.insert(Dst.getReg());
     }
-  }
-
-  const GCNSubtarget &ST = MF.getSubtarget<GCNSubtarget>();
-  SIMachineFunctionInfo *MFI = MF.getInfo<SIMachineFunctionInfo>();
-  unsigned BlockSize = MFI->getDynamicVGPRBlockSize();
-  unsigned LoVGPRs = AMDGPU::VGPR_32_Lo256RegClass.getNumRegs();
-  for (const auto &[Outermost, Nest] : Nests) {
-    // Steering parks the accumulators above v255. That only helps once the
-    // nest needs more than v0-v255, and must not lower occupancy. Every
-    // carried accumulator is live into the header of the loops it is carried
-    // around, so the highest pressure at those headers is a cheap lower bound
-    // on what the nest needs. Counting all of the nest's accumulators as live
-    // at once is an upper bound on what steering adds.
-    unsigned Pressure = 0;
-    for (const MachineLoop *L : Nest.Loops)
-      Pressure = std::max(
-          Pressure,
-          getRegPressure(*MRI, getLiveRegs(LIS->getMBBStartIdx(L->getHeader()),
-                                           *LIS, *MRI))
-              .getArchVGPRNum());
-    unsigned AccVGPRs = 0;
-    for (Register Reg : Nest.Accs)
-      AccVGPRs += TRI->getRegSizeInBits(*MRI->getRegClass(Reg)) / 32;
-    bool Steer = Pressure > LoVGPRs &&
-                 ST.getOccupancyWithNumVGPRs(LoVGPRs + AccVGPRs, BlockSize) >=
-                     ST.getOccupancyWithNumVGPRs(Pressure, BlockSize);
-    LLVM_DEBUG(dbgs() << (Steer ? "Flagging" : "Not flagging") << ' '
-                      << Nest.Accs.size()
-                      << " loop-carried accumulators in the loop nest at "
-                      << printMBBReference(*Outermost->getHeader()) << " ("
-                      << AccVGPRs << " VGPRs, header pressure " << Pressure
-                      << ")\n");
-    if (!Steer)
-      continue;
-    for (Register Reg : Nest.Accs)
-      MFI->setFlag(Reg, AMDGPU::VirtRegFlag::LOOP_CARRIED_ACC);
   }
 }
 
@@ -508,8 +452,7 @@ bool GCNPreRAOptimizationsImpl::run(MachineFunction &MF) {
 
   bool Changed = false;
 
-  // Like the anti-hints above, these flags only adjust spill weights and
-  // allocation hints.
+  // Like the anti-hints above, these flags only adjust spill weights.
   if (EnableLoopCarriedAcc && ST.hasGFX1250Insts())
     markLoopCarriedAccumulators(MF);
 

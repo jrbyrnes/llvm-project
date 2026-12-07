@@ -52,10 +52,10 @@ Lower is better. The `Δ` column is relative to **Off** (negative = faster).
 >>>>>>> d0028b144da4 ([AMDGPU] Don't let anti-hints protect an unreachable occupancy)
 =======
 | oai_2_gqa_decode_e4m3_e2m1_b64_q1_k8192 | 768 | 722 | -6.0% |
-| oai_3_gqa_decode_e4m3_e4m3_b64_q1_k32768 | 911 | 791 | -13.2% |
-| oai_4_mqa_decode_e4m3_e4m3_b64_q1_k8192 | 1343 | 1170 | -12.9% |
+| oai_3_gqa_decode_e4m3_e4m3_b64_q1_k32768 | 911 | 797 | -12.5% |
+| oai_4_mqa_decode_e4m3_e4m3_b64_q1_k8192 | 1347 | 1183 | -12.2% |
 | oai_5_mqa_decode_e4m3_e2m1_b64_q1_k8192 | 772 | 645 | -16.5% |
-| oai_6_mqa_decode_e4m3_e4m3_b64_q1_k65536 | 1350 | 1139 | -15.6% |
+| oai_6_mqa_decode_e4m3_e4m3_b64_q1_k65536 | 1352 | 1139 | -15.8% |
 | oai_8_mqa_prefill_e4m3_e4m3_b1_q8192_k8192 | 2494 | 1783 | -28.5% |
 >>>>>>> 44073776803f ([AMDGPU] Weight and steer loop-carried WMMA accumulators on gfx1250)
 
@@ -85,10 +85,14 @@ Lower is better. The `Δ` column is relative to **Off** (negative = faster).
 | deepseek-r1_gemm_2 | ERR | ERR | - |
 | deepseek-r1_gemm_3 | ERR | ERR | - |
 <<<<<<< HEAD
+<<<<<<< HEAD
 | deepseek-r1_gemm_3_1 | 56 | 52 | -7.1% |
 =======
 | deepseek-r1_gemm_3_1 | 56 | 59 | +5.4% |
 >>>>>>> 44073776803f ([AMDGPU] Weight and steer loop-carried WMMA accumulators on gfx1250)
+=======
+| deepseek-r1_gemm_3_1 | 56 | 58 | +3.6% |
+>>>>>>> 5e8b7ffee714 (Revert accumulator steering)
 | deepseek-r1_gemm_4 | ERR | ERR | - |
 | deepseek-r1_gemm_5 | ERR | ERR | - |
 | deepseek-r1_gemm_6 | 397 | 10 | -97.5% |
@@ -201,6 +205,7 @@ Lower is better. The `Δ` column is relative to **Off** (negative = faster).
 <<<<<<< HEAD
 <<<<<<< HEAD
 <<<<<<< HEAD
+<<<<<<< HEAD
 | best_fa_decode_mxfp_e4m3_e4m3_gqa_b64_q1_k8192 | 905 | 754 | -16.7% |
 | best_fa_prefill_fp16_pipeline_gqa_seqlen_8192 | 4197 | 8395 | +100.0% |
 | best_fa_prefill_mxfp_e4m3_e4m3_gqa_b1_q8192_k8192 | 2494 | 1780 | -28.6% |
@@ -213,6 +218,13 @@ Lower is better. The `Δ` column is relative to **Off** (negative = faster).
 | best_gemm_fp16_decode_m_1_n_4096_k_4096_f16_gemm_default | 4796 | 2195 | -54.2% |
 | best_gemm_fp8_8192x8192x8192_mxfp_gemm_slicemnk | 1662 | 1607 | -3.3% |
 >>>>>>> 44073776803f ([AMDGPU] Weight and steer loop-carried WMMA accumulators on gfx1250)
+=======
+| best_fa_decode_mxfp_e4m3_e4m3_gqa_b64_q1_k8192 | 905 | 754 | -16.7% |
+| best_fa_prefill_fp16_pipeline_gqa_seqlen_8192 | 4197 | 2033 | -51.6% |
+| best_fa_prefill_mxfp_e4m3_e4m3_gqa_b1_q8192_k8192 | 2494 | 1776 | -28.8% |
+| best_gemm_fp16_decode_m_1_n_4096_k_4096_f16_gemm_default | 4796 | 2202 | -54.1% |
+| best_gemm_fp8_8192x8192x8192_mxfp_gemm_slicemnk | 1660 | 1080 | -34.9% |
+>>>>>>> 5e8b7ffee714 (Revert accumulator steering)
 | best_gemm_mxfp4_8192x8192x8192_warp_pipeline | 344 | 340 | -1.2% |
 | best_layer_norm_m_4096_n_8192_tutorial | 614 | 612 | -0.3% |
 | best_reduce_m_4096_n_8192_production | 519 | 514 | -1.0% |
@@ -248,6 +260,7 @@ Lower is better. The `Δ` column is relative to **Off** (negative = faster).
 | f16_fa_gqa_default_seqlen_1024_hq8_hk2 | 2540 | 2150 | -15.4% |
 | f16_fa_gqa_default_seqlen_4096_hq8_hk2 | 2540 | 2150 | -15.4% |
 | f16_fa_gqa_default_seqlen_8192_hq8_hk2 | 2540 | 2150 | -15.4% |
+<<<<<<< HEAD
 <<<<<<< HEAD
 | f16_fa_gqa_pingpong_seqlen_1024_hq8_hk2 | 1396 | 1469 | +5.2% |
 | f16_fa_gqa_pingpong_seqlen_4096_hq8_hk2 | 1396 | 1469 | +5.2% |
@@ -286,10 +299,18 @@ Lower is better. The `Δ` column is relative to **Off** (negative = faster).
 | f16_fa_gqa_pipeline_seqlen_1024_hq8_hk2 | 4197 | 2039 | -51.4% |
 | f16_fa_gqa_pipeline_seqlen_4096_hq8_hk2 | 4197 | 2039 | -51.4% |
 | f16_gemm_default_m_16384_n_4096_k_8192 | 4803 | 2201 | -54.2% |
+=======
+| f16_fa_gqa_pingpong_seqlen_1024_hq8_hk2 | 1396 | 1469 | +5.2% |
+| f16_fa_gqa_pingpong_seqlen_4096_hq8_hk2 | 1396 | 1469 | +5.2% |
+| f16_fa_gqa_pingpong_seqlen_8192_hq8_hk2 | 1396 | 1469 | +5.2% |
+| f16_fa_gqa_pipeline_seqlen_1024_hq8_hk2 | 4197 | 2033 | -51.6% |
+| f16_fa_gqa_pipeline_seqlen_4096_hq8_hk2 | 4197 | 2033 | -51.6% |
+| f16_gemm_default_m_16384_n_4096_k_8192 | 4803 | 2209 | -54.0% |
+>>>>>>> 5e8b7ffee714 (Revert accumulator steering)
 | f16_gemm_persistent_prefetch-lds_m_16384_n_4096_k_8192 | 4 | 4 | +0.0% |
 | f16_gemm_persistent_prefetch-lds_m_1_n_4096_k_4096 | 4 | 4 | +0.0% |
-| f16_gemm_single-warp_m_16384_n_4096_k_8192 | 4231 | 2411 | -43.0% |
-| f16_gemm_single-warp_m_1_n_4096_k_4096 | 4227 | 2399 | -43.2% |
+| f16_gemm_single-warp_m_16384_n_4096_k_8192 | 4231 | 2412 | -43.0% |
+| f16_gemm_single-warp_m_1_n_4096_k_4096 | 4227 | 2400 | -43.2% |
 | f16_gemm_warp-specialized_m_16384_n_4096_k_8192 | 1 | 2 | +100.0% |
 | f16_gemm_warp-specialized_m_1_n_4096_k_4096 | 1 | 2 | +100.0% |
 >>>>>>> 44073776803f ([AMDGPU] Weight and steer loop-carried WMMA accumulators on gfx1250)
@@ -298,12 +319,12 @@ Lower is better. The `Δ` column is relative to **Off** (negative = faster).
 <<<<<<< HEAD
 <<<<<<< HEAD
 | mxfp_fa_gqa_decode_e4m3_e2m1_b64_q1_k32768_hq64_hk2 | 775 | 715 | -7.7% |
-| mxfp_fa_gqa_prefill_e4m3_e2m1_b1_q1024_k1024_hq64_hk2 | 2462 | 2989 | +21.4% |
-| mxfp_fa_gqa_prefill_e4m3_e2m1_b1_q1024_k1024_hq64_hk8 | 2462 | 2992 | +21.5% |
-| mxfp_fa_gqa_prefill_e4m3_e2m1_b1_q4096_k4096_hq64_hk2 | 2459 | 2992 | +21.7% |
-| mxfp_fa_gqa_prefill_e4m3_e2m1_b1_q4096_k4096_hq64_hk8 | 2459 | 2997 | +21.9% |
-| mxfp_fa_gqa_prefill_e4m3_e2m1_b1_q8192_k8192_hq64_hk2 | 2458 | 2999 | +22.0% |
-| mxfp_fa_gqa_prefill_e4m3_e2m1_b1_q8192_k8192_hq64_hk8 | 2458 | 2997 | +21.9% |
+| mxfp_fa_gqa_prefill_e4m3_e2m1_b1_q1024_k1024_hq64_hk2 | 2462 | 3401 | +38.1% |
+| mxfp_fa_gqa_prefill_e4m3_e2m1_b1_q1024_k1024_hq64_hk8 | 2462 | 3407 | +38.4% |
+| mxfp_fa_gqa_prefill_e4m3_e2m1_b1_q4096_k4096_hq64_hk2 | 2467 | 3405 | +38.0% |
+| mxfp_fa_gqa_prefill_e4m3_e2m1_b1_q4096_k4096_hq64_hk8 | 2464 | 3418 | +38.7% |
+| mxfp_fa_gqa_prefill_e4m3_e2m1_b1_q8192_k8192_hq64_hk2 | 2461 | 3402 | +38.2% |
+| mxfp_fa_gqa_prefill_e4m3_e2m1_b1_q8192_k8192_hq64_hk8 | 2461 | 3420 | +39.0% |
 | mxfp_fa_gqa_prefill_e4m3_e4m3_b1_q1024_k1024_hq64_hk2 | 2498 | 1779 | -28.8% |
 | mxfp_fa_gqa_prefill_e4m3_e4m3_b1_q1024_k1024_hq64_hk8 | 2490 | 1784 | -28.4% |
 | mxfp_fa_gqa_prefill_e4m3_e4m3_b1_q4096_k4096_hq64_hk2 | 2492 | 1781 | -28.5% |
@@ -315,20 +336,20 @@ Lower is better. The `Δ` column is relative to **Off** (negative = faster).
 | mxfp_fa_gqa_prefill_e4m3_e5m2_b1_q4096_k4096_hq64_hk8 | 2491 | 1780 | -28.5% |
 | mxfp_fa_gqa_prefill_e4m3_e5m2_b1_q8192_k8192_hq64_hk2 | 2494 | 1776 | -28.8% |
 | mxfp_fa_gqa_prefill_e4m3_e5m2_b1_q8192_k8192_hq64_hk8 | 2493 | 1783 | -28.5% |
-| mxfp_fa_mha_prefill_e4m3_e2m1_b1_q1024_k1024_hq64_hk64 | 2462 | 2989 | +21.4% |
-| mxfp_fa_mha_prefill_e4m3_e2m1_b1_q4096_k4096_hq64_hk64 | 2458 | 2992 | +21.7% |
-| mxfp_fa_mha_prefill_e4m3_e2m1_b1_q8192_k8192_hq64_hk64 | 2463 | 2995 | +21.6% |
+| mxfp_fa_mha_prefill_e4m3_e2m1_b1_q1024_k1024_hq64_hk64 | 2463 | 3405 | +38.2% |
+| mxfp_fa_mha_prefill_e4m3_e2m1_b1_q4096_k4096_hq64_hk64 | 2465 | 3410 | +38.3% |
+| mxfp_fa_mha_prefill_e4m3_e2m1_b1_q8192_k8192_hq64_hk64 | 2465 | 3414 | +38.5% |
 | mxfp_fa_mha_prefill_e4m3_e4m3_b1_q1024_k1024_hq64_hk64 | 2495 | 1784 | -28.5% |
 | mxfp_fa_mha_prefill_e4m3_e4m3_b1_q4096_k4096_hq64_hk64 | 2498 | 1779 | -28.8% |
 | mxfp_fa_mha_prefill_e4m3_e4m3_b1_q8192_k8192_hq64_hk64 | 2497 | 1782 | -28.6% |
 | mxfp_fa_mha_prefill_e4m3_e5m2_b1_q1024_k1024_hq64_hk64 | 2495 | 1784 | -28.5% |
 | mxfp_fa_mha_prefill_e4m3_e5m2_b1_q4096_k4096_hq64_hk64 | 2498 | 1779 | -28.8% |
 | mxfp_fa_mha_prefill_e4m3_e5m2_b1_q8192_k8192_hq64_hk64 | 2497 | 1782 | -28.6% |
-| mxfp_fa_mqa_decode_e4m3_e2m1_b64_q1_k32768_hq64_hk1 | 1243 | 1019 | -18.0% |
-| mxfp_fa_mqa_decode_e4m3_e4m3_b64_q1_k32768_hq64_hk1 | 1350 | 1142 | -15.4% |
-| mxfp_fa_mqa_prefill_e4m3_e2m1_b1_q1024_k1024_hq64_hk1 | 2462 | 2989 | +21.4% |
-| mxfp_fa_mqa_prefill_e4m3_e2m1_b1_q4096_k4096_hq64_hk1 | 2459 | 2992 | +21.7% |
-| mxfp_fa_mqa_prefill_e4m3_e2m1_b1_q8192_k8192_hq64_hk1 | 2461 | 2989 | +21.5% |
+| mxfp_fa_mqa_decode_e4m3_e2m1_b64_q1_k32768_hq64_hk1 | 1228 | 1014 | -17.4% |
+| mxfp_fa_mqa_decode_e4m3_e4m3_b64_q1_k32768_hq64_hk1 | 1349 | 1142 | -15.3% |
+| mxfp_fa_mqa_prefill_e4m3_e2m1_b1_q1024_k1024_hq64_hk1 | 2462 | 3401 | +38.1% |
+| mxfp_fa_mqa_prefill_e4m3_e2m1_b1_q4096_k4096_hq64_hk1 | 2467 | 3405 | +38.0% |
+| mxfp_fa_mqa_prefill_e4m3_e2m1_b1_q8192_k8192_hq64_hk1 | 2466 | 3401 | +37.9% |
 | mxfp_fa_mqa_prefill_e4m3_e4m3_b1_q1024_k1024_hq64_hk1 | 2494 | 1781 | -28.6% |
 | mxfp_fa_mqa_prefill_e4m3_e4m3_b1_q4096_k4096_hq64_hk1 | 2492 | 1784 | -28.4% |
 | mxfp_fa_mqa_prefill_e4m3_e5m2_b1_q1024_k1024_hq64_hk1 | 2494 | 1781 | -28.6% |
@@ -409,15 +430,22 @@ Lower is better. The `Δ` column is relative to **Off** (negative = faster).
 =======
 | mxfp_gemm_fp8_fp8_slicek_m_16384_n_4096_k_8192 | 1621 | 1261 | -22.2% |
 | mxfp_gemm_fp8_fp8_slicenk_m_16384_n_4096_k_8192 | 1561 | 1114 | -28.6% |
-| mxfp_gemm_fp8_mxfp4_baseline_m_16384_n_4096_k_8192 | 1297 | 660 | -49.1% |
+| mxfp_gemm_fp8_mxfp4_baseline_m_16384_n_4096_k_8192 | 1299 | 661 | -49.1% |
 | mxfp_gemm_fp8_mxfp4_slicek_m_16384_n_4096_k_8192 | 1439 | 1048 | -27.2% |
 | mxfp_gemm_fp8_mxfp4_slicemnk_m_16384_n_4096_k_8192 | 1418 | 1069 | -24.6% |
 | mxfp_gemm_fp8_mxfp4_slicenk_m_16384_n_4096_k_8192 | 1447 | 1056 | -27.0% |
+<<<<<<< HEAD
 | mxfp_gemm_mxfp4_mxfp4_baseline_m_16384_n_4096_k_8192 | 939 | 403 | -57.1% |
 | mxfp_gemm_mxfp4_mxfp4_slicek_m_16384_n_4096_k_8192 | 820 | 821 | +0.1% |
 | mxfp_gemm_mxfp4_mxfp4_slicemnk_m_16384_n_4096_k_8192 | 827 | 611 | -26.1% |
 | mxfp_gemm_mxfp4_mxfp4_slicenk_m_16384_n_4096_k_8192 | 831 | 553 | -33.5% |
 >>>>>>> 44073776803f ([AMDGPU] Weight and steer loop-carried WMMA accumulators on gfx1250)
+=======
+| mxfp_gemm_mxfp4_mxfp4_baseline_m_16384_n_4096_k_8192 | 936 | 400 | -57.3% |
+| mxfp_gemm_mxfp4_mxfp4_slicek_m_16384_n_4096_k_8192 | 821 | 785 | -4.4% |
+| mxfp_gemm_mxfp4_mxfp4_slicemnk_m_16384_n_4096_k_8192 | 823 | 602 | -26.9% |
+| mxfp_gemm_mxfp4_mxfp4_slicenk_m_16384_n_4096_k_8192 | 829 | 557 | -32.8% |
+>>>>>>> 5e8b7ffee714 (Revert accumulator steering)
 | streamk_gemm_default_m_16384_n_4096_k_8192 | 4 | 4 | +0.0% |
 | warp_pipeline_gemm_bf16_m_4096_n_4096_k_4096 | 555 | 556 | +0.2% |
 | warp_pipeline_gemm_bf16_m_8192_n_4096_k_4096 | 555 | 556 | +0.2% |
@@ -483,6 +511,7 @@ Lower is better. The `Δ` column is relative to **Off** (negative = faster).
 <<<<<<< HEAD
 <<<<<<< HEAD
 <<<<<<< HEAD
+<<<<<<< HEAD
 - On vs Off: 172 faster, 49 slower, 16 unchanged
 - Geomean Δ On vs Off: -12.5%
 - Median Δ On vs Off: -13.1%
@@ -499,6 +528,10 @@ Lower is better. The `Δ` column is relative to **Off** (negative = faster).
 =======
 - On vs Off: 178 faster, 43 slower, 16 unchanged
 - Geomean Δ On vs Off: -15.6%
+=======
+- On vs Off: 179 faster, 42 slower, 16 unchanged
+- Geomean Δ On vs Off: -15.2%
+>>>>>>> 5e8b7ffee714 (Revert accumulator steering)
 - Median Δ On vs Off: -13.6%
 >>>>>>> 44073776803f ([AMDGPU] Weight and steer loop-carried WMMA accumulators on gfx1250)
 

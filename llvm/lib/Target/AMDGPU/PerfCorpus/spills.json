@@ -4,11 +4,14 @@
   "mlkernelcorpus/OAI/oai_4_mqa_decode_e4m3_e4m3_b64_q1_k8192",
   "mlkernelcorpus/OAI/oai_8_mqa_prefill_e4m3_e4m3_b1_q8192_k8192",
   "mlkernelcorpus/aiter/gemma-4_31b_attention_0",
+<<<<<<< HEAD
   "mlkernelcorpus/best/best_fa_prefill_fp16_pipeline_gqa_seqlen_8192",
   "mlkernelcorpus/best/best_fa_prefill_mxfp_e4m3_e4m3_gqa_b1_q8192_k8192",
   "mlkernelcorpus/best/best_gemm_fp8_8192x8192x8192_mxfp_gemm_slicemnk",
   "mlkernelcorpus/gluon/f16_fa_gqa_pipeline_seqlen_1024_hq8_hk2",
   "mlkernelcorpus/gluon/f16_fa_gqa_pipeline_seqlen_4096_hq8_hk2",
+=======
+>>>>>>> 5e8b7ffee714 (Revert accumulator steering)
   "mlkernelcorpus/gluon/mxfp_fa_gqa_prefill_e4m3_e2m1_b1_q1024_k1024_hq64_hk2",
   "mlkernelcorpus/gluon/mxfp_fa_gqa_prefill_e4m3_e2m1_b1_q1024_k1024_hq64_hk8",
   "mlkernelcorpus/gluon/mxfp_fa_gqa_prefill_e4m3_e2m1_b1_q4096_k4096_hq64_hk2",
