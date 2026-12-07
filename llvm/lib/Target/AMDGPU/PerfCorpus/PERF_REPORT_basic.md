@@ -22,9 +22,15 @@ Lower is better. The `Δ` column is relative to **Off** (negative = faster).
 <<<<<<< HEAD
 <<<<<<< HEAD
 <<<<<<< HEAD
+<<<<<<< HEAD
 | bf16FA/bf16_fa | 1779 | 1422 | -20.1% |
 | bf16_GEMM/bf16_GEMM | 1244 | 1061 | -14.7% |
 | fp4_GEMM/fp4_GEMM | 876 | 609 | -30.5% |
+=======
+| bf16FA/bf16_fa | 1779 | 1626 | -8.6% |
+| bf16_GEMM/bf16_GEMM | 1238 | 1060 | -14.4% |
+| fp4_GEMM/fp4_GEMM | 882 | 607 | -31.2% |
+>>>>>>> 44073776803f ([AMDGPU] Weight and steer loop-carried WMMA accumulators on gfx1250)
 | fp8fp4MOE/fp8fp4_MOE | 918 | 606 | -34.0% |
 =======
 | bf16FA/bf16_fa | 1779 | 1707 | -4.0% |
@@ -44,6 +50,7 @@ Lower is better. The `Δ` column is relative to **Off** (negative = faster).
 | Kernel | Off | On+tuned | Δ |
 |---|---:|---:|---:|
 <<<<<<< HEAD
+<<<<<<< HEAD
 | bf16FA/bf16_fa | 2407 | 1374 | -42.9% |
 | bf16_GEMM/bf16_GEMM | 4569 | 2082 | -54.4% |
 | fo4_GEMM/fp4_GEMM | 824 | 704 | -14.6% |
@@ -56,11 +63,19 @@ Lower is better. The `Δ` column is relative to **Off** (negative = faster).
 | fp8_FA/fp8_fa | 2496 | 1785 | -28.5% |
 | fp8_GEMM/fo8_GEMM | 4185 | 1586 | -62.1% |
 >>>>>>> 36fc93d6bc12 (Kill Proximity)
+=======
+| bf16FA/bf16_fa | 2407 | 1810 | -24.8% |
+| bf16_GEMM/bf16_GEMM | 4569 | 2082 | -54.4% |
+| fo4_GEMM/fp4_GEMM | 823 | 711 | -13.6% |
+| fp8_FA/fp8_fa | 2495 | 1773 | -28.9% |
+| fp8_GEMM/fo8_GEMM | 4185 | 1602 | -61.7% |
+>>>>>>> 44073776803f ([AMDGPU] Weight and steer loop-carried WMMA accumulators on gfx1250)
 
 ## Summary
 
 - Kernels measured: 9
 - On+tuned vs Off: 9 faster, 0 slower, 0 unchanged
+<<<<<<< HEAD
 <<<<<<< HEAD
 <<<<<<< HEAD
 - Geomean Δ On+tuned vs Off: -31.8%
@@ -73,6 +88,10 @@ Lower is better. The `Δ` column is relative to **Off** (negative = faster).
 - Geomean Δ On+tuned vs Off: -33.6%
 - Median Δ On+tuned vs Off: -28.5%
 >>>>>>> b4670d63dcab ([AMDGPU] Block Carried Latencies all)
+=======
+- Geomean Δ On+tuned vs Off: -32.6%
+- Median Δ On+tuned vs Off: -28.9%
+>>>>>>> 44073776803f ([AMDGPU] Weight and steer loop-carried WMMA accumulators on gfx1250)
 
 Geometric mean is used to average per-kernel ratios; it is not skewed by a single large outlier the way an arithmetic mean of percentages is.
 

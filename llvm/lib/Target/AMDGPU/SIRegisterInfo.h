@@ -16,6 +16,7 @@
 
 #include "llvm/ADT/BitVector.h"
 #include "llvm/ADT/SmallVector.h"
+#include "llvm/ADT/StringSwitch.h"
 #include "llvm/CodeGen/LiveRegMatrix.h"
 #include "llvm/CodeGen/Register.h"
 #include "llvm/CodeGen/VirtRegMap.h"
@@ -502,8 +503,10 @@ public:
                               bool IncludeCalls = true) const;
 
   std::optional<uint8_t> getVRegFlagValue(StringRef Name) const override {
-    return Name == "WWM_REG" ? AMDGPU::VirtRegFlag::WWM_REG
-                             : std::optional<uint8_t>{};
+    return StringSwitch<std::optional<uint8_t>>(Name)
+        .Case("WWM_REG", AMDGPU::VirtRegFlag::WWM_REG)
+        .Case("LOOP_CARRIED_ACC", AMDGPU::VirtRegFlag::LOOP_CARRIED_ACC)
+        .Default(std::nullopt);
   }
 
   SmallVector<StringLiteral>
@@ -519,6 +522,10 @@ public:
                 ? 2.0
                 : 1.0);
   }
+
+  float
+  getVirtRegSpillWeightScaleFactor(Register VirtReg,
+                                   const MachineFunction &MF) const override;
 };
 
 } // End namespace llvm

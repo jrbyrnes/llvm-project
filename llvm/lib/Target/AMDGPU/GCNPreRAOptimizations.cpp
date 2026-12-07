@@ -32,13 +32,21 @@
 
 #include "GCNPreRAOptimizations.h"
 #include "AMDGPU.h"
+#include "AMDGPUCoExecInfo.h"
 #include "GCNPreRAAntiHints.h"
+#include "GCNRegPressure.h"
 #include "GCNSubtarget.h"
 #include "MCTargetDesc/AMDGPUMCTargetDesc.h"
 #include "SIInstrInfo.h"
+#include "SIMachineFunctionInfo.h"
 #include "SIRegisterInfo.h"
+#include "llvm/ADT/DenseSet.h"
+#include "llvm/ADT/MapVector.h"
+#include "llvm/ADT/SetVector.h"
+#include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/CodeGen/LiveIntervals.h"
 #include "llvm/CodeGen/MachineFunctionPass.h"
+#include "llvm/CodeGen/MachineLoopInfo.h"
 #include "llvm/CodeGen/Register.h"
 #include "llvm/CodeGen/TargetSchedule.h"
 #include "llvm/InitializePasses.h"
@@ -53,6 +61,12 @@ static cl::opt<bool>
                     cl::desc("Enable register allocation anti-hints."),
                     cl::init(true));
 
+static cl::opt<bool> EnableLoopCarriedAcc(
+    "amdgpu-loop-carried-acc", cl::Hidden,
+    cl::desc("Raise the spill weight of loop-carried WMMA accumulators and "
+             "steer them above v255."),
+    cl::init(true));
+
 namespace {
 
 class GCNPreRAOptimizationsImpl {
@@ -61,14 +75,22 @@ private:
   const SIRegisterInfo *TRI;
   MachineRegisterInfo *MRI;
   LiveIntervals *LIS;
+  const MachineLoopInfo *MLI;
   TargetSchedModel SchedModel;
 
   bool processReg(Register Reg);
   void hintTrue16Copy(const MachineInstr &MI);
   bool optimizeBVHStack(MachineInstr &MI);
+  bool flowsInto(const LiveRange &LR, const VNInfo *From, const VNInfo *To,
+                 const MachineLoop &L) const;
+  bool isCarriedAround(const LiveRange &LR, SlotIndex Idx,
+                       const MachineLoop &L) const;
+  bool isCarriedAround(const MachineInstr &MI, const MachineLoop &L) const;
+  void markLoopCarriedAccumulators(MachineFunction &MF);
 
 public:
-  GCNPreRAOptimizationsImpl(LiveIntervals *LS) : LIS(LS) {}
+  GCNPreRAOptimizationsImpl(LiveIntervals *LS, const MachineLoopInfo *LI)
+      : LIS(LS), MLI(LI) {}
   bool run(MachineFunction &MF);
 };
 
@@ -86,6 +108,7 @@ public:
 
   void getAnalysisUsage(AnalysisUsage &AU) const override {
     AU.addRequired<LiveIntervalsWrapperPass>();
+    AU.addRequired<MachineLoopInfoWrapperPass>();
     AU.setPreservesAll();
     MachineFunctionPass::getAnalysisUsage(AU);
   }
@@ -95,6 +118,7 @@ public:
 INITIALIZE_PASS_BEGIN(GCNPreRAOptimizationsLegacy, DEBUG_TYPE,
                       "AMDGPU Pre-RA optimizations", false, false)
 INITIALIZE_PASS_DEPENDENCY(LiveIntervalsWrapperPass)
+INITIALIZE_PASS_DEPENDENCY(MachineLoopInfoWrapperPass)
 INITIALIZE_PASS_END(GCNPreRAOptimizationsLegacy, DEBUG_TYPE,
                     "Pre-RA optimizations", false, false)
 
@@ -236,15 +260,177 @@ bool GCNPreRAOptimizationsLegacy::runOnMachineFunction(MachineFunction &MF) {
   if (skipFunction(MF.getFunction()))
     return false;
   LiveIntervals *LIS = &getAnalysis<LiveIntervalsWrapperPass>().getLIS();
-  return GCNPreRAOptimizationsImpl(LIS).run(MF);
+  const MachineLoopInfo *MLI =
+      &getAnalysis<MachineLoopInfoWrapperPass>().getLI();
+  return GCNPreRAOptimizationsImpl(LIS, MLI).run(MF);
 }
 
 PreservedAnalyses
 GCNPreRAOptimizationsPass::run(MachineFunction &MF,
                                MachineFunctionAnalysisManager &MFAM) {
   LiveIntervals *LIS = &MFAM.getResult<LiveIntervalsAnalysis>(MF);
-  GCNPreRAOptimizationsImpl(LIS).run(MF);
+  const MachineLoopInfo *MLI = &MFAM.getResult<MachineLoopAnalysis>(MF);
+  GCNPreRAOptimizationsImpl(LIS, MLI).run(MF);
   return PreservedAnalyses::all();
+}
+
+// True if value To of LR is computed from value From within L. Values are
+// followed back through phis in L other than at its header, and through defs
+// that read the previous value, such as a tied WMMA accumulator or a rescale
+// of it. A def that does not read the previous value breaks the chain.
+bool GCNPreRAOptimizationsImpl::flowsInto(const LiveRange &LR,
+                                          const VNInfo *From, const VNInfo *To,
+                                          const MachineLoop &L) const {
+  SmallVector<const VNInfo *, 8> Worklist = {To};
+  SmallPtrSet<const VNInfo *, 8> Visited;
+  while (!Worklist.empty()) {
+    const VNInfo *VNI = Worklist.pop_back_val();
+    if (VNI == From)
+      return true;
+    if (!Visited.insert(VNI).second)
+      continue;
+    if (VNI->isPHIDef()) {
+      const MachineBasicBlock *MBB = LIS->getMBBFromIndex(VNI->def);
+      if (MBB == L.getHeader() || !L.contains(MBB))
+        continue;
+      for (const MachineBasicBlock *Pred : MBB->predecessors())
+        if (const VNInfo *In = LR.getVNInfoBefore(LIS->getMBBEndIdx(Pred)))
+          Worklist.push_back(In);
+      continue;
+    }
+    // The previous value is live into the def only if the def reads it.
+    if (const VNInfo *In = LR.Query(VNI->def).valueIn())
+      Worklist.push_back(In);
+  }
+  return false;
+}
+
+// True if the value of LR that the instruction at Idx reads comes from the phi
+// at the header of L, and the value it defines flows back to that phi through
+// a latch.
+bool GCNPreRAOptimizationsImpl::isCarriedAround(const LiveRange &LR,
+                                                SlotIndex Idx,
+                                                const MachineLoop &L) const {
+  const MachineBasicBlock *Header = L.getHeader();
+  const VNInfo *HeaderVNI = LR.getVNInfoAt(LIS->getMBBStartIdx(Header));
+  if (!HeaderVNI || !HeaderVNI->isPHIDef() ||
+      LIS->getMBBFromIndex(HeaderVNI->def) != Header)
+    return false;
+  LiveQueryResult Q = LR.Query(Idx);
+  if (!Q.valueIn() || !Q.valueDefined() ||
+      !flowsInto(LR, HeaderVNI, Q.valueIn(), L))
+    return false;
+  SmallVector<MachineBasicBlock *, 4> Latches;
+  L.getLoopLatches(Latches);
+  return any_of(Latches, [&](const MachineBasicBlock *Latch) {
+    const VNInfo *Out = LR.getVNInfoBefore(LIS->getMBBEndIdx(Latch));
+    return Out && flowsInto(LR, Q.valueDefined(), Out, L);
+  });
+}
+
+// True if the accumulator of WMMA MI is carried around the back edge of L.
+// Only the lanes MI accumulates into count, so other lanes or other values of
+// the register that are live around the loop do not make it carried.
+bool GCNPreRAOptimizationsImpl::isCarriedAround(const MachineInstr &MI,
+                                                const MachineLoop &L) const {
+  const MachineOperand &Dst = MI.getOperand(0);
+  Register Reg = Dst.getReg();
+  const LiveInterval &LI = LIS->getInterval(Reg);
+  SlotIndex Idx = LIS->getInstructionIndex(MI);
+  LaneBitmask AccMask = Dst.getSubReg()
+                            ? TRI->getSubRegIndexLaneMask(Dst.getSubReg())
+                            : MRI->getMaxLaneMaskForVReg(Reg);
+  if (!LI.hasSubRanges())
+    return isCarriedAround(LI, Idx, L);
+  bool Carried = false;
+  for (const LiveInterval::SubRange &SR : LI.subranges()) {
+    if ((SR.LaneMask & AccMask).none())
+      continue;
+    if (!isCarriedAround(SR, Idx, L))
+      return false;
+    Carried = true;
+  }
+  return Carried;
+}
+
+// Flag the accumulators of WMMAs that are carried around a loop, so that
+// SIRegisterInfo can raise their spill weight and steer them above v255.
+// Flags propagate to split products, so no later pass has to repeat this.
+void GCNPreRAOptimizationsImpl::markLoopCarriedAccumulators(
+    MachineFunction &MF) {
+  // Accumulators of different loops in one nest can be live at the same
+  // time, so they are gated together, per outermost loop.
+  struct LoopNest {
+    SmallSetVector<Register, 32> Accs;
+    // Loops that some accumulator is carried around.
+    SmallSetVector<const MachineLoop *, 4> Loops;
+  };
+  MapVector<const MachineLoop *, LoopNest> Nests;
+  // A register already found carried in a loop is not checked again there.
+  // One register can hold unrelated values, so only some of its WMMAs in a
+  // loop may be carried.
+  SmallDenseSet<std::pair<Register, const MachineLoop *>, 32> Carried;
+  for (MachineBasicBlock &MBB : MF) {
+    const MachineLoop *Loop = MLI->getLoopFor(&MBB);
+    if (!Loop)
+      continue;
+    for (const MachineInstr &MI : MBB) {
+      if (!SIInstrInfo::isWMMA(MI))
+        continue;
+      const MachineOperand &Dst = MI.getOperand(0);
+      if (!Dst.isReg() || !Dst.isTied() || !Dst.getReg().isVirtual() ||
+          !LIS->hasInterval(Dst.getReg()) ||
+          Carried.contains({Dst.getReg(), Loop}))
+        continue;
+      LoopNest *Nest = nullptr;
+      for (const MachineLoop *L = Loop; L; L = L->getParentLoop()) {
+        if (!isCarriedAround(MI, *L))
+          continue;
+        Carried.insert({Dst.getReg(), L});
+        if (!Nest)
+          Nest = &Nests[Loop->getOutermostLoop()];
+        Nest->Loops.insert(L);
+      }
+      if (Nest)
+        Nest->Accs.insert(Dst.getReg());
+    }
+  }
+
+  const GCNSubtarget &ST = MF.getSubtarget<GCNSubtarget>();
+  SIMachineFunctionInfo *MFI = MF.getInfo<SIMachineFunctionInfo>();
+  unsigned BlockSize = MFI->getDynamicVGPRBlockSize();
+  unsigned LoVGPRs = AMDGPU::VGPR_32_Lo256RegClass.getNumRegs();
+  for (const auto &[Outermost, Nest] : Nests) {
+    // Steering parks the accumulators above v255. That only helps once the
+    // nest needs more than v0-v255, and must not lower occupancy. Every
+    // carried accumulator is live into the header of the loops it is carried
+    // around, so the highest pressure at those headers is a cheap lower bound
+    // on what the nest needs. Counting all of the nest's accumulators as live
+    // at once is an upper bound on what steering adds.
+    unsigned Pressure = 0;
+    for (const MachineLoop *L : Nest.Loops)
+      Pressure = std::max(
+          Pressure,
+          getRegPressure(*MRI, getLiveRegs(LIS->getMBBStartIdx(L->getHeader()),
+                                           *LIS, *MRI))
+              .getArchVGPRNum());
+    unsigned AccVGPRs = 0;
+    for (Register Reg : Nest.Accs)
+      AccVGPRs += TRI->getRegSizeInBits(*MRI->getRegClass(Reg)) / 32;
+    bool Steer = Pressure > LoVGPRs &&
+                 ST.getOccupancyWithNumVGPRs(LoVGPRs + AccVGPRs, BlockSize) >=
+                     ST.getOccupancyWithNumVGPRs(Pressure, BlockSize);
+    LLVM_DEBUG(dbgs() << (Steer ? "Flagging" : "Not flagging") << ' '
+                      << Nest.Accs.size()
+                      << " loop-carried accumulators in the loop nest at "
+                      << printMBBReference(*Outermost->getHeader()) << " ("
+                      << AccVGPRs << " VGPRs, header pressure " << Pressure
+                      << ")\n");
+    if (!Steer)
+      continue;
+    for (Register Reg : Nest.Accs)
+      MFI->setFlag(Reg, AMDGPU::VirtRegFlag::LOOP_CARRIED_ACC);
+  }
 }
 
 void GCNPreRAOptimizationsImpl::hintTrue16Copy(const MachineInstr &MI) {
@@ -321,6 +507,11 @@ bool GCNPreRAOptimizationsImpl::run(MachineFunction &MF) {
   }
 
   bool Changed = false;
+
+  // Like the anti-hints above, these flags only adjust spill weights and
+  // allocation hints.
+  if (EnableLoopCarriedAcc && ST.hasGFX1250Insts())
+    markLoopCarriedAccumulators(MF);
 
   for (unsigned I = 0, E = MRI->getNumVirtRegs(); I != E; ++I) {
     Register Reg = Register::index2VirtReg(I);
