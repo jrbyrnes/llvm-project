@@ -196,7 +196,7 @@ Lower is better. The `Δ` column is relative to **Off** (negative = faster).
 | best_fa_prefill_fp16_pipeline_gqa_seqlen_8192 | 4197 | 8395 | +100.0% |
 | best_fa_prefill_mxfp_e4m3_e4m3_gqa_b1_q8192_k8192 | 2494 | 1780 | -28.6% |
 | best_gemm_fp16_decode_m_1_n_4096_k_4096_f16_gemm_default | 4796 | 2202 | -54.1% |
-| best_gemm_fp8_8192x8192x8192_mxfp_gemm_slicemnk | 2088 | 1732 | -17.0% |
+| best_gemm_fp8_8192x8192x8192_mxfp_gemm_slicemnk | 1662 | 1211 | -27.1% |
 | best_gemm_mxfp4_8192x8192x8192_warp_pipeline | 344 | 340 | -1.2% |
 | best_layer_norm_m_4096_n_8192_tutorial | 614 | 612 | -0.3% |
 | best_reduce_m_4096_n_8192_production | 519 | 514 | -1.0% |
@@ -264,12 +264,12 @@ Lower is better. The `Δ` column is relative to **Off** (negative = faster).
 | mxfp_fa_mqa_prefill_e4m3_e5m2_b1_q4096_k4096_hq64_hk1 | 2492 | 1781 | -28.5% |
 | mxfp_fa_mqa_prefill_e4m3_e5m2_b1_q8192_k8192_hq64_hk1 | 2494 | 1780 | -28.6% |
 | mxfp_gemm_fp8_fp8_baseline_m_16384_n_4096_k_8192 | 1284 | 713 | -44.5% |
-| mxfp_gemm_fp8_fp8_slicek_m_16384_n_4096_k_8192 | 1665 | 1705 | +2.4% |
-| mxfp_gemm_fp8_fp8_slicenk_m_16384_n_4096_k_8192 | 2128 | 15462 | +626.6% |
+| mxfp_gemm_fp8_fp8_slicek_m_16384_n_4096_k_8192 | 1621 | 1147 | -29.2% |
+| mxfp_gemm_fp8_fp8_slicenk_m_16384_n_4096_k_8192 | 1561 | 14964 | +858.6% |
 | mxfp_gemm_fp8_mxfp4_baseline_m_16384_n_4096_k_8192 | 1299 | 661 | -49.1% |
-| mxfp_gemm_fp8_mxfp4_slicek_m_16384_n_4096_k_8192 | 1972 | 2168 | +9.9% |
-| mxfp_gemm_fp8_mxfp4_slicemnk_m_16384_n_4096_k_8192 | 1944 | 2191 | +12.7% |
-| mxfp_gemm_fp8_mxfp4_slicenk_m_16384_n_4096_k_8192 | 1970 | 1094 | -44.5% |
+| mxfp_gemm_fp8_mxfp4_slicek_m_16384_n_4096_k_8192 | 1439 | 1048 | -27.2% |
+| mxfp_gemm_fp8_mxfp4_slicemnk_m_16384_n_4096_k_8192 | 1418 | 1069 | -24.6% |
+| mxfp_gemm_fp8_mxfp4_slicenk_m_16384_n_4096_k_8192 | 1447 | 1056 | -27.0% |
 | mxfp_gemm_mxfp4_mxfp4_baseline_m_16384_n_4096_k_8192 | 936 | 400 | -57.3% |
 | mxfp_gemm_mxfp4_mxfp4_slicek_m_16384_n_4096_k_8192 | 820 | 756 | -7.8% |
 | mxfp_gemm_mxfp4_mxfp4_slicemnk_m_16384_n_4096_k_8192 | 822 | 602 | -26.8% |
@@ -336,15 +336,15 @@ Lower is better. The `Δ` column is relative to **Off** (negative = faster).
 ### mlkernelcorpus Summary
 
 - Kernels measured: 262
-- On vs Off: 172 faster, 49 slower, 16 unchanged
-- Geomean Δ On vs Off: -12.5%
-- Median Δ On vs Off: -13.1%
+- On vs Off: 175 faster, 46 slower, 16 unchanged
+- Geomean Δ On vs Off: -12.8%
+- Median Δ On vs Off: -13.4%
 
 ## Overall Summary
 
 - Total kernels measured: 271
-- Geomean Δ On vs Off: -13.3%
-- Median Δ On vs Off: -13.5%
+- Geomean Δ On vs Off: -13.5%
+- Median Δ On vs Off: -13.6%
 
 Geometric mean is used to average per-kernel ratios; it is not skewed by a single large outlier the way an arithmetic mean of percentages is.
 
