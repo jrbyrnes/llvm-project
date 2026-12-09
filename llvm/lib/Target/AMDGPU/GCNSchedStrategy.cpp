@@ -1121,8 +1121,9 @@ GCNScheduleDAGMILive::createSchedStage(GCNSchedStageID SchedStageID) {
                                                               *this);
   case GCNSchedStageID::LiveIntervalRPReschedule:
     return std::make_unique<LiveIntervalRPStage>(SchedStageID, *this);
-  case GCNSchedStageID::LiveIntervalRPFallback:
-    return std::make_unique<LiveIntervalRPFallbackStage>(SchedStageID, *this);
+  case GCNSchedStageID::LiveIntervalRPRetry:
+  case GCNSchedStageID::LiveIntervalRPFinalTry:
+    return std::make_unique<LiveIntervalRPRetryStage>(SchedStageID, *this);
   }
 
   llvm_unreachable("Unknown SchedStageID.");
@@ -1371,8 +1372,11 @@ raw_ostream &llvm::operator<<(raw_ostream &OS, const GCNSchedStageID &StageID) {
   case GCNSchedStageID::LiveIntervalRPReschedule:
     OS << "Live Interval RP Reschedule";
     break;
-  case GCNSchedStageID::LiveIntervalRPFallback:
-    OS << "Live Interval RP Fallback";
+  case GCNSchedStageID::LiveIntervalRPRetry:
+    OS << "Live Interval RP (retry)";
+    break;
+  case GCNSchedStageID::LiveIntervalRPFinalTry:
+    OS << "Live Interval RP (final try)";
     break;
   }
 
@@ -2171,15 +2175,15 @@ bool LiveIntervalRPStageBase::initGCNRegion() {
   if (RegionBegin == RegionEnd)
     return false;
   LIRPBefore = computeRegionLIRP();
-  if (!shouldRetry(DAG.Pressure[RegionIdx].getArchVGPRNum(), LIRPBefore) ||
+  if (!shouldReschedule(DAG.Pressure[RegionIdx].getArchVGPRNum(), LIRPBefore) ||
       !GCNSchedStage::initGCNRegion())
     return false;
-  setUpRetry();
+  setUpReschedule();
   return true;
 }
 
 bool LiveIntervalRPStageBase::finalizeGCNRegion() {
-  restoreAfterRetry();
+  restoreAfterReschedule();
   if (!GCNSchedStage::finalizeGCNRegion())
     return false;
   unsigned LIRPAfter = computeRegionLIRP();
@@ -2215,19 +2219,19 @@ bool LiveIntervalRPStage::initGCNSchedStage() {
 // - a schedule of the region exceeds the register limits (possibly reverted),
 // - its LIRP exceeds the VGPR excess limit, or
 // - its LIRP significantly exceeds its instant RP.
-bool LiveIntervalRPStage::shouldRetry(unsigned InstantRP, unsigned LIRP) {
+bool LiveIntervalRPStage::shouldReschedule(unsigned InstantRP, unsigned LIRP) {
   LLVM_DEBUG(dbgs() << "LIRP: Region " << RegionIdx
                     << ", VGPRExcessLimit=" << S.VGPRExcessLimit
                     << ", InstantRP=" << InstantRP << ", LIRP=" << LIRP);
 
-  bool Retry = false;
+  bool Reschedule = false;
   if (isRegionWithExcessRP()) {
     LLVM_DEBUG(dbgs() << " [excess RP, rescheduling]");
-    Retry = true;
+    Reschedule = true;
   } else if (LIRP > S.VGPRExcessLimit) {
     LLVM_DEBUG(dbgs() << " [LIRP exceeds the limit (" << S.VGPRExcessLimit
                       << "), rescheduling]");
-    Retry = true;
+    Reschedule = true;
   } else {
     // Lower bound on InstantRP to skip over tiny regions.
     unsigned InstantRPLowerBound =
@@ -2237,15 +2241,15 @@ bool LiveIntervalRPStage::shouldRetry(unsigned InstantRP, unsigned LIRP) {
       if (IncreasePercent > LiveIntervalRPThreshold) {
         LLVM_DEBUG(dbgs() << " [" << IncreasePercent << "% > "
                           << LiveIntervalRPThreshold << "%, rescheduling]");
-        Retry = true;
+        Reschedule = true;
       }
     }
   }
   LLVM_DEBUG(dbgs() << '\n');
-  return Retry;
+  return Reschedule;
 }
 
-void LiveIntervalRPStage::setUpRetry() {
+void LiveIntervalRPStage::setUpReschedule() {
   // NOTE (INTERNAL-ONLY): upstream uses only LiveIntervalRPVGPRReduction:
   bool IsReturnBlock =
       DAG.Regions[RegionIdx].first->getParent()->isReturnBlock();
@@ -2262,24 +2266,24 @@ void LiveIntervalRPStage::setUpRetry() {
                     << " -> " << S.VGPRThresholdPercent << '\n');
 }
 
-void LiveIntervalRPStage::restoreAfterRetry() {
+void LiveIntervalRPStage::restoreAfterReschedule() {
   S.VGPRExcessLimit = SavedVGPRExcessLimit;
   S.VGPRCriticalLimit = SavedVGPRCriticalLimit;
   S.UnifiedVGPRCriticalLimit = SavedUnifiedVGPRCriticalLimit;
   S.VGPRThresholdPercent = SavedVGPRThresholdPercent;
 }
 
-bool LiveIntervalRPFallbackStage::initGCNSchedStage() {
+bool LiveIntervalRPRetryStage::initGCNSchedStage() {
   return EnableLiveIntervalRPReschedule && GCNSchedStage::initGCNSchedStage();
 }
 
-bool LiveIntervalRPFallbackStage::shouldRetry(unsigned InstantRP,
-                                              unsigned LIRP) {
+bool LiveIntervalRPRetryStage::shouldReschedule(unsigned InstantRP,
+                                                unsigned LIRP) {
   if (LIRP <= S.VGPRExcessLimit)
     return false;
-  LLVM_DEBUG(dbgs() << "LIRP fallback: Region " << RegionIdx
-                    << ", LIRP=" << LIRP << " exceeds the limit ("
-                    << S.VGPRExcessLimit << "), rescheduling\n");
+  LLVM_DEBUG(dbgs() << StageID << ": Region " << RegionIdx << ", LIRP=" << LIRP
+                    << " exceeds the limit (" << S.VGPRExcessLimit
+                    << "), rescheduling\n");
   return true;
 }
 
