@@ -751,6 +751,8 @@ bool WindowSlotDemand::isSatisfied(const RegionMixInfo &Mix) const {
     return false;
   if (ReadyTRCompat < TRSlots)
     return false;
+  if (ReadyDS < MinDSSlots)
+    return false;
 
   return true;
 }
@@ -776,7 +778,13 @@ WindowSlotDemand::getMostDeficientFlavor(const RegionMixInfo &Mix) const {
       static_cast<int>(TRSlots) -
       static_cast<int>(ReadyVALU1c + ReadyDS + ReadySALU + ReadyVMEM);
 
-  int MaxDeficit = std::max({IDeficit, EDeficit, TRDeficit});
+  int DSDeficit =
+      static_cast<int>(MinDSSlots) - static_cast<int>(ReadyDS);
+
+  int MaxDeficit = std::max({IDeficit, EDeficit, TRDeficit, DSDeficit});
+
+  if (MaxDeficit == DSDeficit && DSDeficit > 0)
+    return InstructionFlavor::DS;
 
   // Break ties: if all have equal deficit, prefer enabling VALU (typically
   // scarcer and higher-value for I-slots / TR-skits).
@@ -937,6 +945,19 @@ void CoexecWindow::populate(InstructionFlavor PreferredFlavor,
                             const SIInstrInfo &SII, RooflineResult &Roofline) {
   clear();
 
+  auto computeDSDemand = [&](WindowSlotDemand &D) {
+    unsigned WMMACycles =
+        HWUInfo[(int)InstructionFlavor::WMMA].getTotalCycles();
+    unsigned VALUCycles =
+        HWUInfo[(int)InstructionFlavor::SingleCycleVALU].getTotalCycles() +
+        HWUInfo[(int)InstructionFlavor::TRANS].getTotalCycles() +
+        HWUInfo[(int)InstructionFlavor::MultiCycleVALU].getTotalCycles();
+    unsigned DSCount = HWUInfo[(int)InstructionFlavor::DS].size();
+    unsigned WMMACount = HWUInfo[(int)InstructionFlavor::WMMA].size();
+    if (WMMACycles < VALUCycles && WMMACount > 0 && DSCount >= WMMACount)
+      D.MinDSSlots = 1;
+  };
+
   // If the preferred flavor is a window producer, use it directly.
   for (const auto &HWUI : HWUInfo) {
     if (HWUI.getType() == PreferredFlavor && HWUI.producesCoexecWindow()) {
@@ -945,8 +966,10 @@ void CoexecWindow::populate(InstructionFlavor PreferredFlavor,
         ProducerFlavor = PreferredFlavor;
         Demand = WindowSlotDemand::fromCoExecInfo(
             getCoExecInfo(*RepSU->getInstr(), SII));
-        if (HWUI.getType() == InstructionFlavor::WMMA)
+        if (HWUI.getType() == InstructionFlavor::WMMA) {
           Demand.clamp(Roofline);
+          computeDSDemand(Demand);
+        }
         IsPopulated = Demand.hasSlots();
         return;
       }
@@ -1017,8 +1040,10 @@ void CoexecWindow::populate(InstructionFlavor PreferredFlavor,
         Demand = WindowSlotDemand::fromCoExecInfo(
             getCoExecInfo(*RepSU->getInstr(), SII));
         IsPopulated = Demand.hasSlots();
-        if (HWUI.getType() == InstructionFlavor::WMMA)
+        if (HWUI.getType() == InstructionFlavor::WMMA) {
           Demand.clamp(Roofline);
+          computeDSDemand(Demand);
+        }
         return;
       }
     }
