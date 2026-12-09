@@ -327,6 +327,47 @@ unsigned GCNHazardRecognizer::checkTRANSHazard(const MachineInstr &MI) const {
 }
 
 unsigned
+GCNHazardRecognizer::checkTRANSRAWHazard(const MachineInstr &MI) const {
+  if (!SIInstrInfo::isVALU(MI, /*AllowLDSDMA=*/false) ||
+      SIInstrInfo::isTRANS(MI))
+    return 0;
+
+  const MachineRegisterInfo &MRI = MF.getRegInfo();
+  constexpr unsigned RequiredTrans = 3;
+  constexpr unsigned HazardWaitStates = 18;
+
+  unsigned InterveningTrans = 0;
+  for (MachineInstr *Emitted : EmittedInstrs) {
+    if (!Emitted || !SIInstrInfo::isTRANS(*Emitted))
+      continue;
+
+    const MachineOperand *Dst =
+        TII.getNamedOperand(*Emitted, AMDGPU::OpName::vdst);
+    if (!Dst || !Dst->isReg())
+      continue;
+    Register Def = Dst->getReg();
+
+    bool IsRAW = false;
+    for (const MachineOperand &Use : MI.explicit_uses()) {
+      if (Use.isReg() && TRI.regsOverlap(Def, Use.getReg())) {
+        IsRAW = true;
+        break;
+      }
+    }
+
+    if (IsRAW) {
+      if (InterveningTrans < RequiredTrans)
+        return HazardWaitStates;
+      return 0;
+    }
+
+    if (TRI.isVGPR(MRI, Def) && TRI.getRegSizeInBits(Def, MRI) <= 32)
+      InterveningTrans++;
+  }
+  return 0;
+}
+
+unsigned
 GCNHazardRecognizer::checkMultiCycleVALUHazard(const MachineInstr &MI) const {
   if (!CyclesUntilVALU)
     return 0;
@@ -710,6 +751,8 @@ GCNHazardRecognizer::getHazardType(SUnit *SU, int Stalls) {
     // The remaining checks are all defined by register dependences.
     if (!hasPhysRegs())
       return NoHazard;
+    if (checkTRANSRAWHazard(*MI) > 0)
+      return Hazard;
   }
 
   if (SIInstrInfo::isSMRD(*MI) && checkSMRDHazards(MI) > 0)
@@ -872,6 +915,7 @@ unsigned GCNHazardRecognizer::getHazardWaitStates(MachineInstr *MI) const {
     // The remaining checks are all defined by register dependences.
     if (!hasPhysRegs())
       return W;
+    W = std::max(W, checkTRANSRAWHazard(*MI));
   }
 
   return std::max(W, PreEmitNoopsCommon(MI));

@@ -125,6 +125,10 @@ private:
   /// or multi-cycle VALU and a previous TRANS shadow is still active.
   unsigned checkTRANSHazard(const MachineInstr &MI) const;
 
+  /// Check TRANS RAW hazard. Returns 18 if MI is a non-TRANS VALU that reads
+  /// the result of a TRANS instruction without 3 intervening 32-bit TRANS.
+  unsigned checkTRANSRAWHazard(const MachineInstr &MI) const;
+
   /// Check multi-cycle VALU hazard. Returns stall cycles if MI is a VALU
   /// that would conflict with an active multi-cycle VALU pipeline.
   unsigned checkMultiCycleVALUHazard(const MachineInstr &MI) const;
