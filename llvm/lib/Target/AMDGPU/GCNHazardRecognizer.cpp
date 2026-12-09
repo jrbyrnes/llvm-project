@@ -73,6 +73,20 @@ static cl::opt<bool> EnableWMMAVnopHoisting(
     "amdgpu-wmma-vnop-hoisting", cl::init(true), cl::Hidden,
     cl::desc("Hoist WMMA hazard V_NOPs from loops to preheaders"));
 
+static cl::opt<bool> EnableTransRAWSchedHazard(
+    "amdgpu-trans-raw-sched-hazard", cl::init(true), cl::Hidden,
+    cl::desc("Enable scheduler TRANS RAW hazard to place 3 TRANS between "
+             "a TRANS producer and its consumer"));
+
+static cl::opt<bool> EnableTransResultVNopPadding(
+    "amdgpu-trans-result-vnop-padding", cl::init(true), cl::Hidden,
+    cl::desc("Pad with V_NOPs instead of a wait when the 3 required TRANS "
+             "are present after a TRANS producer"));
+
+static cl::opt<bool> EnableTransResultHazardFix(
+    "amdgpu-trans-result-hazard-fix", cl::init(true), cl::Hidden,
+    cl::desc("Enable TRANS result hazard mitigation (wait or V_NOP padding)"));
+
 //===----------------------------------------------------------------------===//
 // Hazard Recognizer Implementation
 //===----------------------------------------------------------------------===//
@@ -328,7 +342,8 @@ unsigned GCNHazardRecognizer::checkTRANSHazard(const MachineInstr &MI) const {
 
 unsigned
 GCNHazardRecognizer::checkTRANSRAWHazard(const MachineInstr &MI) const {
-  if (!SIInstrInfo::isVALU(MI, /*AllowLDSDMA=*/false) ||
+  if (!EnableTransRAWSchedHazard ||
+      !SIInstrInfo::isVALU(MI, /*AllowLDSDMA=*/false) ||
       SIInstrInfo::isTRANS(MI))
     return 0;
 
@@ -2841,7 +2856,8 @@ bool GCNHazardRecognizer::fixTransResultHazard(MachineInstr *MI) {
   constexpr unsigned RequiredTrans = 3;
   constexpr unsigned RequiredVALU = 5;
 
-  if (!ST.hasTransResultHazard() || MI->isBundled())
+  if (!EnableTransResultHazardFix || !ST.hasTransResultHazard() ||
+      MI->isBundled())
     return false;
   const MachineRegisterInfo &MRI = MF.getRegInfo();
 
@@ -2934,7 +2950,8 @@ bool GCNHazardRecognizer::fixTransResultHazard(MachineInstr *MI) {
   }
 
   DebugLoc DL = I != MBB.end() ? I->getDebugLoc() : DebugLoc();
-  if (!NeedWait && NumTrans == RequiredTrans) {
+  if (EnableTransResultVNopPadding && !NeedWait &&
+      NumTrans == RequiredTrans) {
     for (; NumVALU < RequiredVALU; ++NumVALU)
       BuildMI(MBB, I, DL, TII.get(AMDGPU::V_NOP_e32));
     return true;
