@@ -312,6 +312,7 @@ struct WindowSlotDemand {
   unsigned ESlots = 0; // Stages accepting SALU/DS only (CoExecMask::StageE)
   unsigned TRSlots = 0; // Stages accepting all but TRANS (CoexecMask::StageTR)
   unsigned VSlots = 0; // Vacant stages (next WMMA only, CoExecMask::StageV)
+  unsigned MinDSSlots = 0; // Minimum DS instructions required among ESlots
 
   /// Compute demand from a CoExecInfo template.
   static WindowSlotDemand fromCoExecInfo(const AMDGPU::CoExecInfo &Info);
