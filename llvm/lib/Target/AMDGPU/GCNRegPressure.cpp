@@ -13,6 +13,7 @@
 
 #include "GCNRegPressure.h"
 #include "AMDGPU.h"
+#include "GCNGapTracker.h"
 #include "SIMachineFunctionInfo.h"
 #include "llvm/ADT/SetVector.h"
 #include "llvm/CodeGen/LiveIntervalUnion.h"
@@ -1324,4 +1325,28 @@ unsigned llvm::estimateGreedyVGPRPressure(
   }
 
   return MaxRegsUsed;
+}
+
+unsigned llvm::computeGapAdjustedVGPRPressure(
+    MachineBasicBlock::const_iterator RegionBegin,
+    MachineBasicBlock::const_iterator RegionEnd,
+    const GCNRPTracker::LiveRegSet &LiveIns, LiveIntervals &LIS) {
+  GCNGapTracker Gaps;
+  Gaps.reset(RegionBegin, RegionEnd, LIS);
+  GCNDownwardRPTracker RPTracker(LIS);
+  if (!RPTracker.reset(*RegionBegin, RegionEnd, &LiveIns))
+    return 0;
+  unsigned MaxPressure =
+      RPTracker.getPressure().getArchVGPRNum() + Gaps.getGapVGPRs();
+  for (const MachineInstr &MI : make_range(RegionBegin, RegionEnd)) {
+    if (MI.isDebugInstr())
+      continue;
+    // Count the gaps open both before and after MI.
+    unsigned GapVGPRs = std::min(Gaps.getGapVGPRs(), Gaps.getGapVGPRsAfter(MI));
+    RPTracker.advance();
+    MaxPressure = std::max(
+        MaxPressure, RPTracker.moveMaxPressure().getArchVGPRNum() + GapVGPRs);
+    Gaps.schedule(MI);
+  }
+  return MaxPressure;
 }

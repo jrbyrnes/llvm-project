@@ -8,6 +8,7 @@
 
 #include "GCNGapTracker.h"
 #include "AMDGPUUnitTests.h"
+#include "GCNRegPressure.h"
 #include "llvm/CodeGen/LiveIntervals.h"
 #include "llvm/CodeGen/MachineFunctionAnalysis.h"
 #include "gtest/gtest.h"
@@ -32,15 +33,22 @@ body: |
                           .str();
     ASSERT_TRUE(parseMIR(MIR));
     MachineFunction &MF = getMF("f");
-    LiveIntervals &LIS = MFAM.getResult<LiveIntervalsAnalysis>(MF);
+    LIS = &MFAM.getResult<LiveIntervalsAnalysis>(MF);
     MBB = MF.getBlockNumbered(1);
     for (MachineInstr &MI : *MBB)
       Instrs.push_back(&MI);
-    Tracker.reset(MBB->begin(), MBB->end(), LIS);
+    Tracker.reset(MBB->begin(), MBB->end(), *LIS);
   }
 
   const MachineInstr &instr(unsigned I) const { return *Instrs[I]; }
 
+  /// \returns the gap-adjusted VGPR pressure of bb.1.
+  unsigned gapAdjustedPressure() const {
+    return computeGapAdjustedVGPRPressure(
+        MBB->begin(), MBB->end(), getLiveRegsBefore(instr(0), *LIS), *LIS);
+  }
+
+  LiveIntervals *LIS = nullptr;
   MachineBasicBlock *MBB = nullptr;
   SmallVector<MachineInstr *, 8> Instrs;
   GCNGapTracker Tracker;
@@ -141,6 +149,38 @@ TEST_F(GCNGapTrackerTest, LastOfSeveralReads) {
   EXPECT_EQ(Tracker.getGapVGPRs(), 1U);
   Tracker.schedule(instr(2));
   EXPECT_EQ(Tracker.getGapVGPRs(), 0U);
+}
+
+// The VGPRs in gaps are counted as the live ones.
+TEST_F(GCNGapTrackerTest, GapAdjustedPressure) {
+  init(R"(
+  bb.0:
+    %0:vgpr_32 = V_MOV_B32_e32 1, implicit $exec
+
+  bb.1:
+    S_NOP 0, implicit %0
+    %1:vgpr_32 = V_MOV_B32_e32 2, implicit $exec
+    %2:vgpr_32 = V_MOV_B32_e32 3, implicit $exec
+    S_NOP 0, implicit %1, implicit %2
+    %0:vgpr_32 = V_MOV_B32_e32 4, implicit $exec
+    S_NOP 0, implicit %0
+    S_ENDPGM 0
+)");
+  // %1 and %2 are live while %0 is in its gap.
+  EXPECT_EQ(gapAdjustedPressure(), 3U);
+}
+
+TEST_F(GCNGapTrackerTest, GapAdjustedPressureNoGaps) {
+  init(R"(
+  bb.0:
+    %0:vgpr_32 = V_MOV_B32_e32 1, implicit $exec
+
+  bb.1:
+    %1:vgpr_32 = V_MOV_B32_e32 2, implicit $exec
+    S_NOP 0, implicit %0, implicit %1
+    S_ENDPGM 0
+)");
+  EXPECT_EQ(gapAdjustedPressure(), 2U);
 }
 
 } // end anonymous namespace
