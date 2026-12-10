@@ -378,7 +378,6 @@ static bool isSmallTrans(const MachineInstr &MI, const SIInstrInfo &TII,
 unsigned GCNHazardRecognizer::checkTransResultWaitHazard(
     const MachineInstr &MI) const {
   if (!TransResultWaitCycles) {
-    errs() << "No trans result wait cycles\n";
     return 0;
   }
 
@@ -387,7 +386,6 @@ unsigned GCNHazardRecognizer::checkTransResultWaitHazard(
   if (SIInstrInfo::isTRANS(MI) && isSmallTrans(MI, TII, TRI, MRI))
     return 0;
 
-  errs() << "Have trans result hazard, cycles: " << TransResultWaitCycles << "\n";
   return TransResultWaitCycles;
 }
 
@@ -401,7 +399,6 @@ void GCNHazardRecognizer::updateTransResultWaitState(const MachineInstr &MI) {
   const MachineRegisterInfo &MRI = MF.getRegInfo();
 
   if (!SIInstrInfo::isTRANS(MI)) {
-    errs() << "Cleared by non trans\n";
     TransResultWaitCycles = 0;
     TransResultWaitTransCount = 0;
     return;
@@ -409,9 +406,7 @@ void GCNHazardRecognizer::updateTransResultWaitState(const MachineInstr &MI) {
 
 
   if (SIInstrInfo::isTRANS(MI)) {
-    errs() << "Have Trans\n";
     if (isSmallTrans(MI, TII, TRI, MRI)) {
-      errs() << "Small trans\n";
       Register Dest = getTransVGPRDest(MI, TII, TRI, MRI);
       if (Dest)
         PendingSmallTransDests.push_back(Dest);
@@ -419,7 +414,6 @@ void GCNHazardRecognizer::updateTransResultWaitState(const MachineInstr &MI) {
       if (TransResultWaitCycles > 0) {
         ++TransResultWaitTransCount;
         if (TransResultWaitTransCount >= RequiredTrans) {
-          errs() << "Trans cleared\n";
           TransResultWaitCycles = 0;
           TransResultWaitTransCount = 0;
           LLVM_DEBUG(dbgs() << "    TransResultWait cleared by " << RequiredTrans
@@ -437,11 +431,9 @@ void GCNHazardRecognizer::updateTransResultWaitState(const MachineInstr &MI) {
   }
 
   if (!SIInstrInfo::isTRANS(MI) || !isSmallTrans(MI, TII, TRI, MRI)) {
-    errs() << "Not small trans exit\n";
     return;
   }
 
-  errs() << "Checking retrigger\n";
 
   bool Triggered = false;
   for (auto &Use : MRI.use_nodbg_instructions(MI.getOperand(0).getReg())) {
@@ -451,10 +443,8 @@ void GCNHazardRecognizer::updateTransResultWaitState(const MachineInstr &MI) {
     }
   }
 
-  errs() << "Did trigger? " << Triggered << "\n";
 
   if (Triggered) {
-    errs() << "Trans result retriggered\n";
     TransResultWaitCycles = HazardCycles;
     TransResultWaitTransCount = 0;
     LLVM_DEBUG(dbgs() << "    TransResultWait triggered: " << HazardCycles
