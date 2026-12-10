@@ -76,16 +76,48 @@ DEFAULT_WEIGHTS = [
 
 N_WEIGHTS = len(WEIGHT_NAMES)
 
+# Extra knobs (non-weight parameters optimized alongside weights).
+# Each is (json_key, default_value, min, max).  Normalized to [0, 1] in the
+# search space so that CMA-ES sees a scale comparable to the log10 weights.
+EXTRA_KNOBS = [
+    ("VGPRThresholdPercent", 100, 0, 100),
+]
+
+N_EXTRA = len(EXTRA_KNOBS)
+N_DIMS = N_WEIGHTS + N_EXTRA  # total search dimensions
+
 # ---------------------------------------------------------------------------
-# Search-space encoding: log10
+# Search-space encoding
+# The first N_WEIGHTS dimensions are log10(weight).
+# The remaining N_EXTRA dimensions are normalized to [0, 1].
 # ---------------------------------------------------------------------------
 
+def params_to_search(weights: List[float], knobs: List[float]) -> np.ndarray:
+    log_part = [math.log10(max(w, 1e-30)) for w in weights]
+    norm_part = [
+        (v - lo) / (hi - lo) if hi > lo else 0.0
+        for v, (_, _, lo, hi) in zip(knobs, EXTRA_KNOBS)
+    ]
+    return np.array(log_part + norm_part)
+
+
+def search_to_params(x: np.ndarray) -> Tuple[List[float], List[int]]:
+    weights = [10.0 ** float(xi) for xi in x[:N_WEIGHTS]]
+    knobs = []
+    for i, (_, _, lo, hi) in enumerate(EXTRA_KNOBS):
+        val = int(round(float(np.clip(x[N_WEIGHTS + i] * (hi - lo) + lo, lo, hi))))
+        knobs.append(val)
+    return weights, knobs
+
+
 def weights_to_log(weights: List[float]) -> np.ndarray:
+    """Legacy helper — returns log10 encoding of weights only."""
     return np.array([math.log10(max(w, 1e-30)) for w in weights])
 
 
 def log_to_weights(x: np.ndarray) -> List[float]:
-    return [10.0 ** float(xi) for xi in x]
+    """Legacy helper — decodes log10 weights only."""
+    return [10.0 ** float(xi) for xi in x[:N_WEIGHTS]]
 
 # ---------------------------------------------------------------------------
 # Fitness evaluation
@@ -124,8 +156,12 @@ def find_kernels(kernel_dir: Path) -> List[Path]:
     return kernels
 
 
-def write_config_json(weights: List[float], path: Path) -> None:
+def write_config_json(weights: List[float], path: Path,
+                      knobs: Optional[List[int]] = None) -> None:
     config: Dict = {"UseScoring": True}
+    if knobs is not None:
+        for (key, _, _, _), val in zip(EXTRA_KNOBS, knobs):
+            config[key] = val
     for name, w in zip(WEIGHT_NAMES, weights):
         config[name] = w
     path.write_text(json.dumps(config, indent=2) + "\n")
@@ -184,13 +220,14 @@ def evaluate_candidate(
     llc_path: Path,
     config_path: Path,
     workers: int,
+    knobs: Optional[List[int]] = None,
 ) -> Tuple[float, int, int]:
     """Evaluate a candidate weight vector.
 
     Returns (total_cost, n_scored, n_failed).
     Cost per kernel is stall% / wmma_efficiency% (or stall% if no WMMA).
     """
-    write_config_json(weights, config_path)
+    write_config_json(weights, config_path, knobs=knobs)
     llc_str = str(llc_path)
     cfg_str = str(config_path)
 
@@ -224,6 +261,7 @@ def evaluate_generation(
     work_dir: Path,
     gen: int,
     workers: int,
+    candidate_knobs: Optional[List[List[int]]] = None,
 ) -> List[Tuple[float, int, int]]:
     """Evaluate ALL candidates in one parallel batch.
 
@@ -238,7 +276,8 @@ def evaluate_generation(
     config_paths: List[Path] = []
     for ci, weights in enumerate(candidate_weights):
         cfg = work_dir / f"config_gen{gen}_c{ci}.json"
-        write_config_json(weights, cfg)
+        knobs = candidate_knobs[ci] if candidate_knobs else None
+        write_config_json(weights, cfg, knobs=knobs)
         config_paths.append(cfg)
 
     results_by_cand: List[List[Optional[float]]] = [[] for _ in range(n_cands)]
@@ -559,8 +598,12 @@ def log_generation(
     sys.stdout.flush()
 
 
-def write_best_config(weights: List[float], path: Path) -> None:
+def write_best_config(weights: List[float], path: Path,
+                      knobs: Optional[List[int]] = None) -> None:
     config: Dict = {"UseScoring": True}
+    if knobs is not None:
+        for (key, _, _, _), val in zip(EXTRA_KNOBS, knobs):
+            config[key] = val
     for name, w in zip(WEIGHT_NAMES, weights):
         config[name] = w
     path.write_text(json.dumps(config, indent=2) + "\n")
@@ -599,9 +642,10 @@ def run_optimization(args):
         es = CMAES.from_state_dict(state)
         print(f"  Resumed at generation {es.gen}, best_ever = {es.best_fitness:.2f}")
     else:
-        x0 = weights_to_log(DEFAULT_WEIGHTS)
+        default_knob_vals = [d for (_, d, _, _) in EXTRA_KNOBS]
+        x0 = params_to_search(DEFAULT_WEIGHTS, default_knob_vals)
         es = CMAES(x0, args.sigma0)
-        print(f"CMA-ES initialized: n={es.n}, λ={es.lam}, μ={es.mu}")
+        print(f"CMA-ES initialized: n={es.n} ({N_WEIGHTS} weights + {N_EXTRA} knobs), λ={es.lam}, μ={es.mu}")
         print(f"  σ₀={args.sigma0} (in log10 space)")
         print(f"  μ_eff={es.mu_eff:.2f}")
         print(f"  c_σ={es.c_sigma:.4f}, d_σ={es.d_sigma:.4f}")
@@ -611,17 +655,19 @@ def run_optimization(args):
     if not args.resume:
         print("\nEvaluating default weights as baseline...")
         config_path = out_dir / "config_baseline.json"
+        default_knobs = [d for (_, d, _, _) in EXTRA_KNOBS]
         t0 = time.monotonic()
         baseline_fitness, n_scored, n_failed = evaluate_candidate(
-            DEFAULT_WEIGHTS, kernels, llc_path, config_path, args.workers
+            DEFAULT_WEIGHTS, kernels, llc_path, config_path, args.workers,
+            knobs=default_knobs,
         )
         elapsed = time.monotonic() - t0
         print(
-            f"  Baseline: sum(stall%) = {baseline_fitness:.2f} "
+            f"  Baseline: cost = {baseline_fitness:.4f} "
             f"({n_scored} scored, {n_failed} failed) [{elapsed:.1f}s]"
         )
         es.best_fitness = baseline_fitness
-        es.best_x = weights_to_log(DEFAULT_WEIGHTS)
+        es.best_x = params_to_search(DEFAULT_WEIGHTS, default_knobs)
         print()
 
     log_path = out_dir / "generations.jsonl"
@@ -634,13 +680,21 @@ def run_optimization(args):
     for gen_i in range(args.max_generations):
         gen_start = time.monotonic()
 
-        # Sample candidates in log10 space
+        # Sample candidates in search space
         candidates_log = es.ask()
 
+        # Decode into weights + knobs
+        all_weights = []
+        all_knobs = []
+        for x in candidates_log:
+            w, k = search_to_params(x)
+            all_weights.append(w)
+            all_knobs.append(k)
+
         # Evaluate ALL candidates in one parallel batch
-        all_weights = [log_to_weights(x) for x in candidates_log]
         gen_results = evaluate_generation(
-            all_weights, kernels, llc_path, out_dir, es.gen, args.workers
+            all_weights, kernels, llc_path, out_dir, es.gen, args.workers,
+            candidate_knobs=all_knobs,
         )
         fitnesses = [r[0] for r in gen_results]
 
@@ -650,7 +704,7 @@ def run_optimization(args):
         es.tell(candidates_log, fitnesses)
 
         # Log
-        mean_weights = log_to_weights(es.mean)
+        mean_weights = log_to_weights(es.mean[:N_WEIGHTS])
         log_generation(
             es.gen, fitnesses, es.best_fitness, es.sigma, gen_elapsed, mean_weights
         )
@@ -670,8 +724,8 @@ def run_optimization(args):
         write_generation_log(log_path, gen_entry)
 
         # Write best config and checkpoint every generation
-        best_weights = log_to_weights(es.best_x)
-        write_best_config(best_weights, best_config_path)
+        best_weights, best_knobs = search_to_params(es.best_x)
+        write_best_config(best_weights, best_config_path, knobs=best_knobs)
 
         with open(checkpoint_path, "w") as f:
             json.dump(es.state_dict(), f)
@@ -687,13 +741,16 @@ def run_optimization(args):
 
     print(f"\n{'='*80}")
     print(f"Optimization complete after {es.gen} generations.")
-    print(f"Best fitness (sum stall%): {es.best_fitness:.2f}")
+    print(f"Best fitness: {es.best_fitness:.4f}")
+    best_weights, best_knobs = search_to_params(es.best_x)
     print(f"\nBest weights:")
-    best_weights = log_to_weights(es.best_x)
     for name, w in zip(WEIGHT_NAMES, best_weights):
         default = DEFAULT_WEIGHTS[WEIGHT_NAMES.index(name)]
         ratio = w / default if default != 0 else float("inf")
         print(f"  {name:35s} = {w:12.4e}  (×{ratio:.3f} vs default)")
+    print(f"\nBest knobs:")
+    for (key, default, _, _), val in zip(EXTRA_KNOBS, best_knobs):
+        print(f"  {key:35s} = {val}  (default: {default})")
     print(f"\nBest config: {best_config_path}")
     print(f"Checkpoint:  {checkpoint_path}")
     print(f"Log:         {log_path}")

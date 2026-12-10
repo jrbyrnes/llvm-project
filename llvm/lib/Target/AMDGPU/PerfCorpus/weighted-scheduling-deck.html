@@ -604,7 +604,7 @@ h3 {
     <div class="content">
       <h2>The truth about scheduling</h2>
       <p>Scheduling is impossible to get right. Different kernels want fundamentally different things &mdash; one needs maximum occupancy, another needs maximum coexecution. No single policy is optimal everywhere.</p>
-      <p>The CoExec scheduler was built on this insight: ML kernels care about coexecution, and there is no one scheduler that achieves near-optimal performance across all of them.</p>
+      <p>The CoExec scheduler was built on this insight: ML kernels care about coexecution, and there is not one scheduler that achieves near-optimal performance with every kernel optimization paradigm.</p>
       <div class="highlight-box">
         <p>But there is another hard problem we have to face: scheduling has <em>side effects</em>. Two schedules with similar register pressure can produce very different register allocation outcomes &mdash; one may spill, the other may not. Scheduling that looks good during scheduling may produce poor assembly.</p>
       </div>
@@ -775,7 +775,7 @@ h3 {
       <div class="two-col">
         <div class="principle-card">
           <h3>Pluggable weights</h3>
-          <p>Any user can train weights against their own kernel set. This lets us specialize a delivery for a specific customer, or go back in time and re-optimize against an older compiler.</p>
+          <p>Any user can train weights against their own kernel set. This lets us specialize a delivery for a specific customer, or go back in time and re-optimize against an older compiler. Does scheduling then become a relatively easy kernel-side problem?</p>
         </div>
         <div class="principle-card">
           <h3>Side effects are first-class</h3>
@@ -914,6 +914,30 @@ h3 {
           </tbody>
         </table>
       </div>
+      <p style="margin-top: 24px;"><strong>LCOMPILER-2820</strong> &mdash; Hand-tuned vs. single-kernel optimized:</p>
+      <div style="overflow-x: auto; margin-top: 16px;">
+        <table class="results-table">
+          <thead>
+            <tr>
+              <th>Configuration</th>
+              <th>Cycles</th>
+              <th>Speedup</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Hand-tuned</td>
+              <td class="mono">70141</td>
+              <td class="mono">1.00&times;</td>
+            </tr>
+            <tr class="highlight-row">
+              <td>Single-kernel optimized</td>
+              <td class="mono">65505</td>
+              <td class="mono good">1.07&times;</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
     </div>
   </div>
 
@@ -924,6 +948,7 @@ h3 {
       <h2>Feedback</h2>
       <p class="feedback-prompt">Is this the final design, or a stepping stone?</p>
       <p style="margin-top: 32px; color: var(--fg-dim);">The weighted cost model and CMA-ES solver are available to use today. But the framework &mdash; pluggable weights, configurable corpus, swappable perf tools &mdash; is designed to evolve. What should it become?</p>
+      <p style="margin-top: 24px;"><a href="https://github.com/AMD-Lightning-Internal/llvm-project/tree/amd/dev/jebyrnes/CoExecScheduler-agentic" target="_blank" style="color: var(--accent-bright);">https://github.com/AMD-Lightning-Internal/llvm-project/tree/amd/dev/jebyrnes/CoExecScheduler-agentic</a></p>
     </div>
   </div>
 
