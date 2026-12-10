@@ -14,6 +14,7 @@
 #ifndef LLVM_LIB_TARGET_AMDGPU_GCNGAPTRACKER_H
 #define LLVM_LIB_TARGET_AMDGPU_GCNGAPTRACKER_H
 
+#include "GCNRegPressure.h"
 #include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/DenseSet.h"
 #include "llvm/ADT/SmallVector.h"
@@ -65,6 +66,30 @@ private:
   DenseSet<Register> InGap;
   unsigned GapVGPRs = 0;
   unsigned NumGaps = 0;
+};
+
+/// A downward register pressure tracker that also accounts for the
+/// VGPRs in live interval gaps.
+class GCNGapAdjustedRPTracker : public GCNManualDownwardRPTracker {
+public:
+  GCNGapAdjustedRPTracker(LiveIntervals &LIS)
+      : GCNManualDownwardRPTracker(LIS) {}
+
+  /// Count \p Percent of the VGPRs in the gaps of the region
+  /// [\p Begin, \p End) as live.
+  void setGapPercent(unsigned Percent, MachineBasicBlock::const_iterator Begin,
+                     MachineBasicBlock::const_iterator End);
+
+  GCNRegPressure getPressure() const;
+
+  GCNRegPressure bumpDownwardPressure(const MachineInstr *MI,
+                                      const SIRegisterInfo *TRI) const;
+
+  void advance(const MachineInstr &MI);
+
+private:
+  GCNGapTracker Gaps;
+  unsigned GapPercent = 0;
 };
 
 } // namespace llvm

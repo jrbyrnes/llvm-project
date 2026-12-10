@@ -66,6 +66,7 @@ body: |
 #
 # CHECK-LABEL: name: lirp_reschedule
 # CHECK:      KILL %14
+# CHECK-NEXT: %14:vreg_512_align2 = IMPLICIT_DEF
 # CHECK-NEXT: %15:vreg_512_align2 = IMPLICIT_DEF
 #
 # DISABLE-LABEL: name: lirp_reschedule

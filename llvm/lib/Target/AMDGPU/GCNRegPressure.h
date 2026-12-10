@@ -151,6 +151,8 @@ struct GCNRegPressure {
     return !(*this == O);
   }
 
+  void addVGPRs(unsigned NumRegs) { Value[VGPR] += NumRegs; }
+
   GCNRegPressure &operator+=(const GCNRegPressure &RHS) {
     for (unsigned I = 0; I < ValueArraySize; ++I)
       Value[I] += RHS.Value[I];
@@ -666,6 +668,15 @@ unsigned estimateGreedyVGPRPressure(
     MachineBasicBlock::const_iterator RegionEnd,
     const GCNRPTracker::LiveRegSet &LiveIns, const LiveIntervals &LIS,
     const MachineRegisterInfo &MRI, const SIRegisterInfo &TRI);
+
+/// \returns the maximum over the region [\p RegionBegin, \p RegionEnd) of the
+/// VGPR pressure plus the VGPRs in live interval gaps, i.e. the pressure if
+/// the register is not reused in its gaps (see also GCNGapTracker).
+unsigned
+computeGapAdjustedVGPRPressure(MachineBasicBlock::const_iterator RegionBegin,
+                               MachineBasicBlock::const_iterator RegionEnd,
+                               const GCNRPTracker::LiveRegSet &LiveIns,
+                               LiveIntervals &LIS);
 
 } // end namespace llvm
 
