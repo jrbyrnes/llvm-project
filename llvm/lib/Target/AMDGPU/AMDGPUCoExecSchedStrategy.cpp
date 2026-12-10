@@ -417,7 +417,7 @@ enum class CoexecLookaheadEffort {
 } // namespace
 
 static cl::opt<CoexecLookaheadEffort> CoexecLookahead(
-    "amdgpu-coexec-lookahead", cl::Hidden, cl::init(CoexecLookaheadEffort::Fast),
+    "amdgpu-coexec-lookahead", cl::Hidden, cl::init(CoexecLookaheadEffort::Full),
     cl::desc("Effort level for coexec scheduler reachability lookaheads."),
     cl::values(
         clEnumValN(CoexecLookaheadEffort::Off, "off",
@@ -443,7 +443,7 @@ static cl::opt<unsigned> ShadowMixNodeBudgetOverride(
 // unchanged by the effort level. Chosen to sit above the largest perf-corpus
 // regions and below the pathological MoE region this fixes.
 static cl::opt<unsigned> CoexecLookaheadRegionThreshold(
-    "amdgpu-coexec-lookahead-region-threshold", cl::Hidden, cl::init(3000),
+    "amdgpu-coexec-lookahead-region-threshold", cl::Hidden, cl::init(50000),
     cl::desc("Only bound the coexec ShadowMix lookahead for regions with more "
              "than this many SUnits (0 = always bound)."));
 
