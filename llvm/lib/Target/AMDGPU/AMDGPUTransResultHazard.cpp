@@ -20,7 +20,9 @@
 /// The 3 TRANS form the TRANS sequence of the producer, and the 5 VALU must
 /// follow the third one, the closing TRANS. The sequence and the 5 VALU
 /// together are the padding of the producer. Only a TRANS with a VGPR result of
-/// at most 32 bits can be part of a sequence.
+/// at most 32 bits can be part of a sequence, and the sequence must come
+/// directly after the producer: any other instruction before the closing TRANS
+/// ends it.
 ///
 /// Existing instructions count toward the padding. Missing TRANS of the
 /// sequence are added as duplicates of the producer right after it. The number
@@ -79,8 +81,12 @@ struct Producer {
   // VALU after MI. A TRANS is a VALU too.
   unsigned NumVALU = 0;
   // For each TRANS of the sequence so far, the number of VALU instructions
-  // between MI and it, including the TRANS itself.
+  // between MI and it, including the TRANS itself. The sequence comes directly
+  // after MI, so these are 1, 2, 3.
   SmallVector<unsigned, RequiredTrans> NumVALUToTrans;
+  // Another instruction came after the sequence before it was complete, so
+  // only duplicates inserted before that instruction can still join it.
+  bool SequenceEnded = false;
 
   Producer(MachineInstr *MI, MCRegister Def) : MI(MI), Def(Def) {}
   // A duplicate of MI counts as a TRANS and writes the same value only if
@@ -91,6 +97,7 @@ struct Producer {
            !MI->readsRegister(Def, &TRI);
   }
   void addVALU(bool CanBeSequenceTrans);
+  void addNonVALU();
   void addSequenceTransAfter(unsigned NumVALUBefore, unsigned NumInserted);
   unsigned getNumVALUAfterTrans(unsigned N) const;
   bool isPadded() const;
@@ -101,11 +108,23 @@ struct Producer {
 } // namespace
 
 // Counts a VALU after the producer. A TRANS that can be part of a sequence
-// joins it if the sequence is not complete yet.
+// joins it if the sequence is not complete or ended yet. Any other VALU ends
+// an incomplete sequence.
 void Producer::addVALU(bool CanBeSequenceTrans) {
   ++NumVALU;
-  if (CanBeSequenceTrans && NumVALUToTrans.size() < RequiredTrans)
+  if (NumVALUToTrans.size() == RequiredTrans || SequenceEnded)
+    return;
+  if (CanBeSequenceTrans)
     NumVALUToTrans.push_back(NumVALU);
+  else
+    SequenceEnded = true;
+}
+
+// Counts an instruction after the producer that is not a VALU. It ends an
+// incomplete sequence.
+void Producer::addNonVALU() {
+  if (NumVALUToTrans.size() < RequiredTrans)
+    SequenceEnded = true;
 }
 
 // The number of VALU after the N-th TRANS of the sequence, counted from 1, or
@@ -285,6 +304,9 @@ static bool fixBlock(MachineBasicBlock &MBB) {
       for (Producer &P : Pending)
         P.addVALU(CountsAsTrans);
       erase_if(Pending, [](const Producer &P) { return P.isPadded(); });
+    } else {
+      for (Producer &P : Pending)
+        P.addNonVALU();
     }
 
     // I itself may be a new producer. The walk sees a bundle as one
@@ -318,8 +340,10 @@ static bool fixBlock(MachineBasicBlock &MBB) {
 }
 
 // Updates the counts for NumInserted TRANS inserted after the producer, with
-// NumVALUBefore VALU between the producer and them. Those that fit join the
-// sequence, and later TRANS of the sequence may drop out of it. For example,
+// NumVALUBefore VALU between the producer and them. They join the sequence
+// only if they come right after it, or inside it: only TRANS of the sequence
+// come before them. Those that fit join, and later TRANS of the sequence may
+// drop out of it. For example,
 // addSequenceTransAfter(1, 1):
 //
 //   Before:                      After:
@@ -335,9 +359,13 @@ void Producer::addSequenceTransAfter(unsigned NumVALUBefore,
                                      unsigned NumInserted) {
   unsigned NumTransBefore =
       upper_bound(NumVALUToTrans, NumVALUBefore) - NumVALUToTrans.begin();
-  // Only the new TRANS that fit into the sequence.
+  // Only the new TRANS that fit into the sequence. If another instruction
+  // comes before them, the sequence ended there, and no TRANS of it come
+  // after them.
   unsigned NumInSequence =
-      std::min(NumInserted, RequiredTrans - NumTransBefore);
+      NumTransBefore == NumVALUBefore
+          ? std::min(NumInserted, RequiredTrans - NumTransBefore)
+          : 0;
   unsigned Size =
       std::min<unsigned>(NumVALUToTrans.size() + NumInSequence, RequiredTrans);
   NumVALUToTrans.resize(Size);
