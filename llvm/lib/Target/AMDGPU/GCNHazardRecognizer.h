@@ -107,6 +107,18 @@ private:
   /// Tracks cycles until next VALU after multi-cycle VALU (CVT hazard).
   unsigned CyclesUntilVALU = 0;
 
+  /// Cycles remaining for the TRANS result wait hazard.  When a small
+  /// (<=32-bit result) TRANS feeds a non-TRANS VALU (RAW), non-small TRANS
+  /// instructions are blocked for this many cycles.
+  unsigned TransResultWaitCycles = 0;
+
+  /// Number of small TRANS scheduled since the TRANS result wait hazard
+  /// was last triggered.  Reaching 3 clears the hazard early.
+  unsigned TransResultWaitTransCount = 0;
+
+  /// Destination registers of small TRANS not yet consumed by non-TRANS VALU.
+  SmallVector<Register, 4> PendingSmallTransDests;
+
   /// Debug: log of what was scheduled at each stage of the co-exec window.
   /// '.' = not yet reached, '-' = stall, else CoExecMask short char.
   std::array<char, AMDGPU::MaxCoExecStages> CoExecWindowLog;
@@ -145,6 +157,13 @@ private:
 
   /// Update multi-cycle VALU state when an instruction is emitted.
   void updateMultiCycleVALUState(const MachineInstr &MI);
+
+  /// Check TRANS result wait hazard.  Returns stall cycles if MI is any
+  /// instruction other than a small (<=32-bit) TRANS and the hazard is active.
+  unsigned checkTransResultWaitHazard(const MachineInstr &MI) const;
+
+  /// Update TRANS result wait state when an instruction is emitted.
+  void updateTransResultWaitState(const MachineInstr &MI);
 
   /// Scheduler-mode part of EmitInstruction().
   void schedulerEmitInstruction(MachineInstr *MI);

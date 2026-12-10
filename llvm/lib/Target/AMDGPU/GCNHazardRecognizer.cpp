@@ -73,6 +73,10 @@ static cl::opt<bool> EnableWMMAVnopHoisting(
     "amdgpu-wmma-vnop-hoisting", cl::init(true), cl::Hidden,
     cl::desc("Hoist WMMA hazard V_NOPs from loops to preheaders"));
 
+static cl::opt<bool> EnableTransResultWaitHazard(
+    "amdgpu-trans-result-wait-hazard", cl::init(true), cl::Hidden,
+    cl::desc("Model the TRANS result wait hazard during scheduling"));
+
 //===----------------------------------------------------------------------===//
 // Hazard Recognizer Implementation
 //===----------------------------------------------------------------------===//
@@ -126,14 +130,18 @@ void GCNHazardRecognizer::Reset() {
 void GCNHazardRecognizer::schedulerReset() {
   LLVM_DEBUG({
     if (CurrentCoExecStage.has_value() || CyclesUntilTRANS > 0 ||
-        CyclesUntilVALU > 0)
+        CyclesUntilVALU > 0 || TransResultWaitCycles > 0)
       dbgs() << "  Scheduler Reset: clearing co-exec window, TRANS="
-             << CyclesUntilTRANS << ", VALU=" << CyclesUntilVALU << "\n";
+             << CyclesUntilTRANS << ", VALU=" << CyclesUntilVALU
+             << ", TransResultWait=" << TransResultWaitCycles << "\n";
   });
   CurrentCoExecStage = std::nullopt;
   CoExecWindowStartCycle = 0;
   CyclesUntilTRANS = 0;
   CyclesUntilVALU = 0;
+  TransResultWaitCycles = 0;
+  TransResultWaitTransCount = 0;
+  PendingSmallTransDests.clear();
   ActiveCoExecInfo = AMDGPU::CoExecInfo();
   CoExecWindowLog.fill('.');
 }
@@ -176,7 +184,7 @@ void GCNHazardRecognizer::schedulerAdvanceCycle() {
 
   LLVM_DEBUG({
     bool HasState = CurrentCoExecStage.has_value() || CyclesUntilTRANS > 0 ||
-                    CyclesUntilVALU > 0;
+                    CyclesUntilVALU > 0 || TransResultWaitCycles > 0;
     if (HasState) {
       dbgs() << "  Scheduler AdvanceCycle:";
       if (CurrentCoExecStage.has_value()) {
@@ -192,6 +200,8 @@ void GCNHazardRecognizer::schedulerAdvanceCycle() {
                << (CyclesUntilTRANS - 1);
       if (CyclesUntilVALU > 0)
         dbgs() << " VALU=" << CyclesUntilVALU << "->" << (CyclesUntilVALU - 1);
+      if (TransResultWaitCycles > 0)
+        dbgs() << " TransResultWait=" << TransResultWaitCycles;
       dbgs() << "\n";
     }
   });
@@ -201,6 +211,9 @@ void GCNHazardRecognizer::schedulerAdvanceCycle() {
     --CyclesUntilTRANS;
   if (CyclesUntilVALU > 0)
     --CyclesUntilVALU;
+  // TransResultWaitCycles is not decremented per cycle — it is a fixed
+  // penalty (18 or 0) cleared only by scheduling 3 small TRANS or any
+  // non-small TRANS.
 
   // Advance WMMA co-execution window.
   if (CurrentCoExecStage.has_value()) {
@@ -342,6 +355,113 @@ GCNHazardRecognizer::checkMultiCycleVALUHazard(const MachineInstr &MI) const {
   return CyclesUntilVALU;
 }
 
+static Register getTransVGPRDest(const MachineInstr &MI,
+                                 const SIInstrInfo &TII,
+                                 const SIRegisterInfo &TRI,
+                                 const MachineRegisterInfo &MRI) {
+  if (!SIInstrInfo::isTRANS(MI))
+    return Register();
+  const MachineOperand *Dst = TII.getNamedOperand(MI, AMDGPU::OpName::vdst);
+  if (!Dst || !Dst->isReg() || !TRI.isVGPR(MRI, Dst->getReg()))
+    return Register();
+  return Dst->getReg();
+}
+
+static bool isSmallTrans(const MachineInstr &MI, const SIInstrInfo &TII,
+                         const SIRegisterInfo &TRI,
+                         const MachineRegisterInfo &MRI) {
+  Register Dest = getTransVGPRDest(MI, TII, TRI, MRI);
+  if (Dest) return true;
+  return Dest && TRI.getRegSizeInBits(Dest, MRI) <= 32;
+}
+
+unsigned GCNHazardRecognizer::checkTransResultWaitHazard(
+    const MachineInstr &MI) const {
+  if (!TransResultWaitCycles) {
+    errs() << "No trans result wait cycles\n";
+    return 0;
+  }
+
+  // Only small TRANS can proceed while the hazard is active.
+  const MachineRegisterInfo &MRI = MF.getRegInfo();
+  if (SIInstrInfo::isTRANS(MI) && isSmallTrans(MI, TII, TRI, MRI))
+    return 0;
+
+  errs() << "Have trans result hazard, cycles: " << TransResultWaitCycles << "\n";
+  return TransResultWaitCycles;
+}
+
+void GCNHazardRecognizer::updateTransResultWaitState(const MachineInstr &MI) {
+  if (!EnableTransResultWaitHazard || !hasCoExecWindowModel())
+    return;
+
+  constexpr unsigned HazardCycles = 18;
+  constexpr unsigned RequiredTrans = 3;
+
+  const MachineRegisterInfo &MRI = MF.getRegInfo();
+
+  if (!SIInstrInfo::isTRANS(MI)) {
+    errs() << "Cleared by non trans\n";
+    TransResultWaitCycles = 0;
+    TransResultWaitTransCount = 0;
+    return;
+  }
+
+
+  if (SIInstrInfo::isTRANS(MI)) {
+    errs() << "Have Trans\n";
+    if (isSmallTrans(MI, TII, TRI, MRI)) {
+      errs() << "Small trans\n";
+      Register Dest = getTransVGPRDest(MI, TII, TRI, MRI);
+      if (Dest)
+        PendingSmallTransDests.push_back(Dest);
+
+      if (TransResultWaitCycles > 0) {
+        ++TransResultWaitTransCount;
+        if (TransResultWaitTransCount >= RequiredTrans) {
+          errs() << "Trans cleared\n";
+          TransResultWaitCycles = 0;
+          TransResultWaitTransCount = 0;
+          LLVM_DEBUG(dbgs() << "    TransResultWait cleared by " << RequiredTrans
+                            << " small TRANS\n");
+        }
+      }
+    } else {
+      if (TransResultWaitCycles > 0) {
+        TransResultWaitCycles = 0;
+        TransResultWaitTransCount = 0;
+        LLVM_DEBUG(dbgs() << "    TransResultWait cleared by non-small TRANS\n");
+        return;
+      }
+    }
+  }
+
+  if (!SIInstrInfo::isTRANS(MI) || !isSmallTrans(MI, TII, TRI, MRI)) {
+    errs() << "Not small trans exit\n";
+    return;
+  }
+
+  errs() << "Checking retrigger\n";
+
+  bool Triggered = false;
+  for (auto &Use : MRI.use_nodbg_instructions(MI.getOperand(0).getReg())) {
+    if (SIInstrInfo::isVALU(Use, false) && !SIInstrInfo::isTRANS(Use)) {
+      Triggered = true;
+      break;
+    }
+  }
+
+  errs() << "Did trigger? " << Triggered << "\n";
+
+  if (Triggered) {
+    errs() << "Trans result retriggered\n";
+    TransResultWaitCycles = HazardCycles;
+    TransResultWaitTransCount = 0;
+    LLVM_DEBUG(dbgs() << "    TransResultWait triggered: " << HazardCycles
+                      << " cycles\n");
+  }
+}
+
 unsigned
 GCNHazardRecognizer::checkWMMACoexecSlot(const MachineInstr &MI) const {
   // No hazard if not in a WMMA window.
@@ -451,8 +571,8 @@ GCNHazardRecognizer::checkWideCopyCoExecSlots(const MachineInstr &MI) const {
 void GCNHazardRecognizer::schedulerEmitInstruction(MachineInstr *MI) {
   LLVM_DEBUG({
     bool InWindow = CurrentCoExecStage.has_value();
-    bool HasActiveState =
-        InWindow || CyclesUntilTRANS > 0 || CyclesUntilVALU > 0;
+    bool HasActiveState = InWindow || CyclesUntilTRANS > 0 ||
+                          CyclesUntilVALU > 0 || TransResultWaitCycles > 0;
     if (HasActiveState) {
       if (InWindow) {
         unsigned Stage = *CurrentCoExecStage;
@@ -472,7 +592,8 @@ void GCNHazardRecognizer::schedulerEmitInstruction(MachineInstr *MI) {
   });
   DEBUG_WITH_TYPE(DEBUG_TYPE_VERBOSE, {
     bool HasActiveState = CurrentCoExecStage.has_value() ||
-                          CyclesUntilTRANS > 0 || CyclesUntilVALU > 0;
+                          CyclesUntilTRANS > 0 || CyclesUntilVALU > 0 ||
+                          TransResultWaitCycles > 0;
     if (!HasActiveState)
       dbgs() << "  Emit ["
              << AMDGPU::getCoExecMaskName(AMDGPU::getCoExecMaskForMI(*MI, TII))
@@ -481,6 +602,7 @@ void GCNHazardRecognizer::schedulerEmitInstruction(MachineInstr *MI) {
   updateWMMAWindowState(*MI);
   updateTRANSState(*MI);
   updateMultiCycleVALUState(*MI);
+  updateTransResultWaitState(*MI);
 }
 
 void GCNHazardRecognizer::EmitInstruction(SUnit *SU) {
@@ -707,6 +829,10 @@ GCNHazardRecognizer::getHazardType(SUnit *SU, int Stalls) {
       return Hazard;
     if (checkVALUSGPRHazard(*MI) > 0)
       return Hazard;
+    // TransResultWait is not reported as a hard Hazard — it cannot be
+    // resolved by stalling (the counter does not decrement).  Instead
+    // getHazardWaitStates exposes the 18-vs-0 differential so the
+    // scheduling strategy strongly prefers small TRANS to clear it.
     // The remaining checks are all defined by register dependences.
     if (!hasPhysRegs())
       return NoHazard;
@@ -869,6 +995,7 @@ unsigned GCNHazardRecognizer::getHazardWaitStates(MachineInstr *MI) const {
     W = std::max(W, checkMultiCycleVALUHazard(*MI));
     W = std::max(W, checkVALUSGPRHazard(*MI));
     W = std::max(W, checkMultiShadowHazard(*MI));
+    W = std::max(W, checkTransResultWaitHazard(*MI));
     // The remaining checks are all defined by register dependences.
     if (!hasPhysRegs())
       return W;

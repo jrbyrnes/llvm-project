@@ -103,7 +103,7 @@ cl::opt<unsigned, false, VGPRThresholdParser> llvm::VGPRThresholdPercentOpt(
     cl::desc("Percent of maximum available VGPRs to use as excess RP threshold "
              "(0 = use default calculation, 1-100 = use percentage), "
              "default: 0 (100 for coexec scheduler)"),
-    cl::init(0));
+    cl::init(90));
 
 #if !defined(NDEBUG) || defined(LLVM_ENABLE_DUMP)
 #define DUMP_MAX_REG_PRESSURE
