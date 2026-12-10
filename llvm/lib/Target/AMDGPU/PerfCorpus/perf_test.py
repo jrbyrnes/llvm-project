@@ -3,17 +3,18 @@
 Performance regression testing for AMDGPU static simulator warm cycle counts.
 
 Usage:
-    ./perf_test.py                              # Run tests against baseline.json (all corpora)
-    ./perf_test.py --corpus basic               # Run only the Basic corpus
-    ./perf_test.py --corpus mlkernelcorpus      # Run only the MLKernelCorpus
+    ./perf_test.py                              # Run tests against baseline.json
     ./perf_test.py --report                     # Write PERF_REPORT.md: Off vs On+tuned per kernel
     ./perf_test.py --sched-only                 # Run with --amdgpu-static-sim-measure-sched=1 against sched_baseline.json
-    ./perf_test.py --migration-target           # Use note.txt warm cycles as baseline (basic only)
+    ./perf_test.py --migration-target           # Use note.txt warm cycles as baseline
     ./perf_test.py --sched-only --migration-target  # Use Sched Perf entries from note.txt
     ./perf_test.py --update                     # Update both baseline.json and sched_baseline.json
     ./perf_test.py --update-on-pass             # Update both baselines only if all tests pass
     ./perf_test.py --verbose                    # Show detailed output
     ./perf_test.py --llc-flag=--foo=1 --llc-flag=--bar  # Pass extra llc flags to every kernel run
+    ./perf_test.py --full                       # Run tests against baseline_full.json (full MLKernelCorpus)
+    ./perf_test.py --update --full              # Update baseline_full.json and sched_baseline_full.json
+    ./perf_test.py --full --verbose             # Full corpus with detailed output
 """
 
 from __future__ import annotations
@@ -57,21 +58,13 @@ SCRIPT_DIR = Path(__file__).parent.resolve()
 BASELINE_FILE = SCRIPT_DIR / "baseline.json"
 SCHED_BASELINE_FILE = SCRIPT_DIR / "sched_baseline.json"
 REPORT_FILE = SCRIPT_DIR / "PERF_REPORT.md"
+
+FULL_CORPUS_DIR = SCRIPT_DIR / "MLKernelCorpus" / "MI450" / "kernels"
+BASELINE_FULL_FILE = SCRIPT_DIR / "baseline_full.json"
+SCHED_BASELINE_FULL_FILE = SCRIPT_DIR / "sched_baseline_full.json"
+REPORT_FULL_FILE = SCRIPT_DIR / "PERF_REPORT_FULL.md"
 SPILLS_FILE = SCRIPT_DIR / "spills.json"
-
-CORPUS_BASIC = "basic"
-CORPUS_MLKERNELCORPUS = "mlkernelcorpus"
-ALL_CORPORA = [CORPUS_BASIC, CORPUS_MLKERNELCORPUS]
-
-CORPUS_DIRS = {
-    CORPUS_BASIC: SCRIPT_DIR / "Basic" / "MI450",
-    CORPUS_MLKERNELCORPUS: SCRIPT_DIR / "MLKernelCorpus" / "MI450",
-}
-
-CORPUS_EXTENSIONS = {
-    CORPUS_BASIC: "*.ll",
-    CORPUS_MLKERNELCORPUS: "*.llir",
-}
+SPILLS_FULL_FILE = SCRIPT_DIR / "spills_full.json"
 
 # Flags shared by every configuration. These are the environment the corpus is
 # measured in, not scheduler tuning: the static simulator that produces the warm
@@ -164,43 +157,27 @@ def get_llc_path() -> Path:
     )
 
 
-def resolve_corpora(corpus: Optional[str]) -> List[str]:
-    """Return the list of corpus names to run."""
-    if corpus is not None:
-        return [corpus]
-    return list(ALL_CORPORA)
+def find_test_files(full: bool = False) -> List[Path]:
+    """Find all test files in the corpus."""
+    if full:
+        if not FULL_CORPUS_DIR.exists():
+            raise RuntimeError(
+                f"Full corpus not found: {FULL_CORPUS_DIR}\n"
+                "Initialize the submodule: git submodule update --init "
+                "llvm/lib/Target/AMDGPU/PerfCorpus/MLKernelCorpus"
+            )
+        return sorted(FULL_CORPUS_DIR.rglob("*.llir"))
+    mi450_dir = SCRIPT_DIR / "MI450"
+    if not mi450_dir.exists():
+        raise RuntimeError(f"MI450 directory not found: {mi450_dir}")
+    return sorted(mi450_dir.rglob("*.ll"))
 
 
-def find_test_files_for_corpus(corpus_name: str) -> List[Path]:
-    """Find all test files in a single corpus."""
-    corpus_dir = CORPUS_DIRS[corpus_name]
-    ext = CORPUS_EXTENSIONS[corpus_name]
-    if not corpus_dir.exists():
-        raise RuntimeError(f"Corpus directory not found: {corpus_dir}")
-    return sorted(corpus_dir.rglob(ext))
-
-
-def find_test_files(corpus: Optional[str] = None) -> List[Tuple[str, Path]]:
-    """Find all test files across selected corpora. Returns (corpus_name, path) pairs."""
-    corpora = resolve_corpora(corpus)
-    results = []
-    for c in corpora:
-        corpus_dir = CORPUS_DIRS[c]
-        if not corpus_dir.exists():
-            if corpus is not None:
-                raise RuntimeError(f"Corpus directory not found: {corpus_dir}")
-            continue
-        ext = CORPUS_EXTENSIONS[c]
-        for f in sorted(corpus_dir.rglob(ext)):
-            results.append((c, f))
-    return results
-
-
-def get_test_name(corpus_name: str, ll_file: Path) -> str:
-    """Generate a unique test name from corpus name and file path."""
-    base_dir = CORPUS_DIRS[corpus_name]
+def get_test_name(ll_file: Path, full: bool = False) -> str:
+    """Generate a unique test name from file path."""
+    base_dir = FULL_CORPUS_DIR if full else SCRIPT_DIR / "MI450"
     rel_path = ll_file.relative_to(base_dir)
-    return f"{corpus_name}/{rel_path.with_suffix('')}"
+    return str(rel_path.with_suffix(""))
 
 
 def parse_flags_from_note(note_file: Path) -> List[str]:
@@ -302,9 +279,12 @@ def run_llc(llc_path: Path, ll_file: Path, config: Config = REGRESSION_CONFIG, s
         return None, 0, str(e)
 
 
-def load_baseline(sched_only: bool = False) -> Dict[str, int]:
+def load_baseline(sched_only: bool = False, full: bool = False) -> Dict[str, int]:
     """Load baseline warm cycle counts."""
-    baseline_file = SCHED_BASELINE_FILE if sched_only else BASELINE_FILE
+    if full:
+        baseline_file = SCHED_BASELINE_FULL_FILE if sched_only else BASELINE_FULL_FILE
+    else:
+        baseline_file = SCHED_BASELINE_FILE if sched_only else BASELINE_FILE
     if not baseline_file.exists():
         return {}
     with open(baseline_file) as f:
@@ -312,14 +292,14 @@ def load_baseline(sched_only: bool = False) -> Dict[str, int]:
 
 
 def load_migration_targets() -> Dict[str, int]:
-    """Load migration targets from note.txt files in Basic corpus directories."""
+    """Load migration targets from note.txt files in test directories."""
     targets = {}
-    basic_dir = CORPUS_DIRS[CORPUS_BASIC]
-    if not basic_dir.exists():
+    mi450_dir = SCRIPT_DIR / "MI450"
+    if not mi450_dir.exists():
         return targets
 
-    for ll_file in basic_dir.rglob("*.ll"):
-        test_name = get_test_name(CORPUS_BASIC, ll_file)
+    for ll_file in mi450_dir.rglob("*.ll"):
+        test_name = get_test_name(ll_file)
         note_file = ll_file.parent / "note.txt"
         if note_file.exists():
             try:
@@ -333,14 +313,14 @@ def load_migration_targets() -> Dict[str, int]:
 
 
 def load_sched_perf_targets() -> Dict[str, int]:
-    """Load Sched Perf targets from note.txt files in Basic corpus directories."""
+    """Load Sched Perf targets from note.txt files in test directories."""
     targets = {}
-    basic_dir = CORPUS_DIRS[CORPUS_BASIC]
-    if not basic_dir.exists():
+    mi450_dir = SCRIPT_DIR / "MI450"
+    if not mi450_dir.exists():
         return targets
 
-    for ll_file in basic_dir.rglob("*.ll"):
-        test_name = get_test_name(CORPUS_BASIC, ll_file)
+    for ll_file in mi450_dir.rglob("*.ll"):
+        test_name = get_test_name(ll_file)
         note_file = ll_file.parent / "note.txt"
         if note_file.exists():
             try:
@@ -353,15 +333,18 @@ def load_sched_perf_targets() -> Dict[str, int]:
     return targets
 
 
-def save_baseline(baseline: Dict[str, int], sched_only: bool = False) -> None:
+def save_baseline(baseline: Dict[str, int], sched_only: bool = False, full: bool = False) -> None:
     """Save baseline warm cycle counts."""
-    baseline_file = SCHED_BASELINE_FILE if sched_only else BASELINE_FILE
+    if full:
+        baseline_file = SCHED_BASELINE_FULL_FILE if sched_only else BASELINE_FULL_FILE
+    else:
+        baseline_file = SCHED_BASELINE_FILE if sched_only else BASELINE_FILE
     with open(baseline_file, "w") as f:
         json.dump(baseline, f, indent=2, sort_keys=True)
         f.write("\n")
 
 
-def run_tests(verbose: bool = False, migration_target: bool = False, sched_only: bool = False, user_flags: Optional[List[str]] = None, corpus: Optional[str] = None) -> List[TestResult]:
+def run_tests(verbose: bool = False, migration_target: bool = False, sched_only: bool = False, user_flags: Optional[List[str]] = None, full: bool = False) -> List[TestResult]:
     """Run all tests and return results."""
     llc_path = get_llc_path()
     if migration_target:
@@ -370,17 +353,17 @@ def run_tests(verbose: bool = False, migration_target: bool = False, sched_only:
         else:
             baseline = load_migration_targets()
     else:
-        baseline = load_baseline(sched_only=sched_only)
-    test_files = find_test_files(corpus=corpus)
+        baseline = load_baseline(sched_only=sched_only, full=full)
+    ll_files = find_test_files(full=full)
 
-    if not test_files:
+    if not ll_files:
         print("No test files found!")
         return []
 
     results = []
 
-    for corpus_name, ll_file in test_files:
-        test_name = get_test_name(corpus_name, ll_file)
+    for ll_file in ll_files:
+        test_name = get_test_name(ll_file, full=full)
         if verbose:
             print(f"Running: {test_name}...", end=" ", flush=True)
 
@@ -459,28 +442,28 @@ def print_summary(results: List[TestResult], migration_target: bool = False, sch
                 print(f"  {r.name}: {r.error}")
 
 
-def update_baseline(results: List[TestResult], existing_baseline: Dict[str, int], sched_only: bool = False) -> None:
-    """Update baseline with current results, preserving entries for corpora not being tested."""
-    baseline = dict(existing_baseline)
+def update_baseline(results: List[TestResult], sched_only: bool = False, full: bool = False) -> None:
+    """Update baseline with current results."""
+    baseline = {}
     for r in results:
         if r.warm_cycles is not None:
             baseline[r.name] = r.warm_cycles
-    save_baseline(baseline, sched_only=sched_only)
-    baseline_name = "sched_baseline.json" if sched_only else "baseline.json"
-    updated = sum(1 for r in results if r.warm_cycles is not None)
-    print(f"Updated {baseline_name} with {updated} entries ({len(baseline)} total).")
+    save_baseline(baseline, sched_only=sched_only, full=full)
+    if full:
+        baseline_name = "sched_baseline_full.json" if sched_only else "baseline_full.json"
+    else:
+        baseline_name = "sched_baseline.json" if sched_only else "baseline.json"
+    print(f"Updated {baseline_name} with {len(baseline)} entries.")
 
 
-def save_spills(results: List[TestResult], existing_spills: List[str], corpus: Optional[str] = None) -> None:
-    """Write kernels with vgpr spills to spills.json, preserving entries for corpora not being tested."""
-    tested_corpora = set(resolve_corpora(corpus))
-    preserved = [s for s in existing_spills if s.split("/", 1)[0] not in tested_corpora]
-    new_spills = sorted(r.name for r in results if r.vgpr_spill_count > 0)
-    merged = sorted(preserved + new_spills)
-    with open(SPILLS_FILE, "w") as f:
-        json.dump(merged, f, indent=2)
+def save_spills(results: List[TestResult], full: bool = False) -> None:
+    """Write kernels with vgpr spills to spills.json / spills_full.json."""
+    spilling = sorted(r.name for r in results if r.vgpr_spill_count > 0)
+    spills_file = SPILLS_FULL_FILE if full else SPILLS_FILE
+    with open(spills_file, "w") as f:
+        json.dump(spilling, f, indent=2)
         f.write("\n")
-    print(f"Updated {SPILLS_FILE.name} with {len(new_spills)} spilling kernels ({len(merged)} total).")
+    print(f"Updated {spills_file.name} with {len(spilling)} spilling kernels.")
 
 
 def llc_version(llc_path: Path) -> str:
@@ -521,47 +504,81 @@ def _pct_cell(p: Optional[float]) -> str:
     return f"{p:+.1f}%"
 
 
-def _report_file_for_corpus(corpus_name: Optional[str]) -> Path:
-    """Return the report file path for a given corpus or the combined report."""
-    if corpus_name is None:
-        return REPORT_FILE
-    return SCRIPT_DIR / f"PERF_REPORT_{corpus_name}.md"
+def generate_report(verbose: bool = False, user_flags: Optional[List[str]] = None, full: bool = False) -> int:
+    """Run every corpus file under Off / On(+tuned) and write a perf report."""
+    llc_path = get_llc_path()
+    ll_files = find_test_files(full=full)
+    if not ll_files:
+        print("No test files found!")
+        return 1
 
+    # Full corpus has no note.txt, so On+tuned degrades to On.
+    if full:
+        on_config = CONFIG_ON
+        report_configs = [CONFIG_OFF, CONFIG_ON]
+        report_file = REPORT_FULL_FILE
+    else:
+        on_config = CONFIG_TUNED
+        report_configs = REPORT_CONFIGS
+        report_file = REPORT_FILE
 
-def _geomean_pct(ratios: List[float]) -> Optional[float]:
-    if not ratios:
-        return None
-    g = math.exp(sum(math.log(r) for r in ratios) / len(ratios))
-    return (g - 1.0) * 100.0
-
-
-def _median_pct(ratios: List[float]) -> Optional[float]:
-    if not ratios:
-        return None
-    s = sorted(ratios)
-    n = len(s)
-    m = s[n // 2] if n % 2 else (s[n // 2 - 1] + s[n // 2]) / 2
-    return (m - 1.0) * 100.0
-
-
-def _write_report(report_file: Path, corpus_name: str, on_config: Config,
-                  rows_by_source: "OrderedDict[str, list]", on_ratios: List[float],
-                  llc_ver: str, cmd_suffix: str) -> None:
-    """Write a single corpus perf report."""
     on_key = on_config.key
     on_label = on_config.label
 
+    corpus_label = "full corpus" if full else "MI450 corpus"
+    print(f"Generating perf report ({corpus_label})...")
+    print(f"LLC: {llc_path}")
+    print()
+
+    # rows: source -> list of (kernel, {config_key: cycles})
+    from collections import OrderedDict
+    rows_by_source: "OrderedDict[str, list]" = OrderedDict()
+    on_ratios = []  # On/Off ratio, <1 = faster
+
+    for ll_file in ll_files:
+        test_name = get_test_name(ll_file, full=full)
+        source = test_name.split(os.sep)[0]
+        kernel = os.sep.join(test_name.split(os.sep)[1:])
+        cycles = {}
+        for cfg in report_configs:
+            if verbose:
+                print(f"  {test_name} [{cfg.label}]...", end=" ", flush=True)
+            c, err = measure_config(llc_path, ll_file, cfg, user_flags=user_flags)
+            cycles[cfg.key] = c
+            if verbose:
+                print(f"{c if c is not None else 'ERR: ' + (err or '')}")
+        rows_by_source.setdefault(source, []).append((kernel, cycles))
+        off = cycles.get("off")
+        if off and off > 0 and cycles.get(on_key):
+            on_ratios.append(cycles[on_key] / off)
+
+    def geomean_pct(ratios):
+        if not ratios:
+            return None
+        g = math.exp(sum(math.log(r) for r in ratios) / len(ratios))
+        return (g - 1.0) * 100.0
+
+    def median_pct(ratios):
+        if not ratios:
+            return None
+        s = sorted(ratios)
+        n = len(s)
+        m = s[n // 2] if n % 2 else (s[n // 2 - 1] + s[n // 2]) / 2
+        return (m - 1.0) * 100.0
+
     lines = []
     lines.append("# AMDGPU CoExec Scheduler Perf Report")
-    lines.append("")
-    lines.append(f"Corpus: {corpus_name}.")
+    if full:
+        lines.append("")
+        lines.append("Full MLKernelCorpus (397 kernels).")
     lines.append("")
     lines.append("Warm cycle counts of the innermost hot loop for each corpus kernel, "
                  "measured by the AMDGPU static simulator, comparing the CoExec scheduler "
                  f"off versus {on_label.lower()}.")
     lines.append("")
-    lines.append(f"- llc: `{llc_ver}`")
-    lines.append(f"- Generated by: `perf_test.py --report{cmd_suffix}`")
+    lines.append(f"- llc: `{llc_version(llc_path)}`")
+    cmd = "perf_test.py --report --full" if full else "perf_test.py --report"
+    lines.append(f"- Generated by: `{cmd}`")
     lines.append("")
     lines.append(f"Lower is better. The `Δ` column is relative to **Off** (negative = faster).")
     lines.append("")
@@ -569,11 +586,11 @@ def _write_report(report_file: Path, corpus_name: str, on_config: Config,
     lines.append("")
     lines.append(f"- **Base** (shared by all): `{' '.join(BASE_FLAGS)}`")
     lines.append(f"- **Off**: base only, default scheduler.")
-    if on_config.use_note_flags:
+    if full:
+        lines.append(f"- **{on_label}**: base + `{' '.join(COEXEC_FLAGS)}`.")
+    else:
         lines.append(f"- **{on_label}**: base + `{' '.join(COEXEC_FLAGS)}` + the per-test flags "
                      f"from each kernel's `note.txt` Flags section.")
-    else:
-        lines.append(f"- **{on_label}**: base + `{' '.join(COEXEC_FLAGS)}`.")
     lines.append("")
 
     for source, rows in rows_by_source.items():
@@ -594,8 +611,8 @@ def _write_report(report_file: Path, corpus_name: str, on_config: Config,
     improved = sum(1 for r in on_ratios if r < 1.0)
     regressed = sum(1 for r in on_ratios if r > 1.0)
     unchanged = sum(1 for r in on_ratios if r == 1.0)
-    g = _geomean_pct(on_ratios)
-    m = _median_pct(on_ratios)
+    g = geomean_pct(on_ratios)
+    m = median_pct(on_ratios)
     lines.append(f"- Kernels measured: {total}")
     lines.append(f"- {on_label} vs Off: {improved} faster, {regressed} slower, {unchanged} unchanged")
     if g is not None:
@@ -608,194 +625,14 @@ def _write_report(report_file: Path, corpus_name: str, on_config: Config,
     lines.append("")
 
     report_file.write_text("\n".join(lines) + "\n")
-    print(f"  Wrote {report_file} ({total} kernels" +
-          (f", geomean {on_label} vs Off {g:+.1f}%)" if g is not None else ")"))
-
-
-CORPUS_ON_CONFIG = {
-    CORPUS_BASIC: CONFIG_TUNED,
-    CORPUS_MLKERNELCORPUS: CONFIG_ON,
-}
-
-
-def generate_report(verbose: bool = False, user_flags: Optional[List[str]] = None, corpus: Optional[str] = None) -> int:
-    """Run every corpus file under Off / On(+tuned) and write perf report(s).
-
-    --report              -> runs all corpora, writes PERF_REPORT.md
-    --report --corpus X   -> runs corpus X, writes PERF_REPORT_X.md
-    """
-    llc_path = get_llc_path()
-    corpora = resolve_corpora(corpus)
-    llc_ver = llc_version(llc_path)
-
-    corpus_label = ", ".join(corpora)
-    print(f"Generating perf report (corpora: {corpus_label})...")
-    print(f"LLC: {llc_path}")
-    print()
-
-    from collections import OrderedDict
-
-    # Collect measurements grouped by corpus, then by source.
-    # corpus_data[corpus_name] = (rows_by_source, on_ratios)
-    corpus_data: Dict[str, Tuple["OrderedDict[str, list]", List[float]]] = {}
-
-    for c in corpora:
-        test_files = find_test_files(corpus=c)
-        if not test_files:
-            print(f"  No test files found for corpus {c}, skipping.")
-            continue
-
-        on_config = CORPUS_ON_CONFIG[c]
-        on_key = on_config.key
-        report_configs = [CONFIG_OFF, on_config]
-
-        rows_by_source: "OrderedDict[str, list]" = OrderedDict()
-        on_ratios: List[float] = []
-
-        for corpus_name, ll_file in test_files:
-            test_name = get_test_name(corpus_name, ll_file)
-            # Source is the subdirectory within the corpus (e.g. "AAI", "gluon")
-            rel = ll_file.relative_to(CORPUS_DIRS[corpus_name])
-            source = rel.parts[0]
-            kernel = str(rel.with_suffix(""))
-            # Strip leading source dir from kernel for display
-            kernel = "/".join(rel.parts[1:])
-            kernel = str(Path(kernel).with_suffix(""))
-
-            cycles = {}
-            for cfg in report_configs:
-                if verbose:
-                    print(f"  {test_name} [{cfg.label}]...", end=" ", flush=True)
-                cyc, err = measure_config(llc_path, ll_file, cfg, user_flags=user_flags)
-                cycles[cfg.key] = cyc
-                if verbose:
-                    print(f"{cyc if cyc is not None else 'ERR: ' + (err or '')}")
-            rows_by_source.setdefault(source, []).append((kernel, cycles))
-            off = cycles.get("off")
-            if off and off > 0 and cycles.get(on_key):
-                on_ratios.append(cycles[on_key] / off)
-
-        corpus_data[c] = (rows_by_source, on_ratios)
-
-    if not corpus_data:
-        print("No test files found!")
-        return 1
-
-    if corpus is not None:
-        # Single corpus: write PERF_REPORT_<corpus>.md
-        c = corpus
-        rows_by_source, on_ratios = corpus_data[c]
-        report_file = _report_file_for_corpus(c)
-        on_config = CORPUS_ON_CONFIG[c]
-        _write_report(report_file, c, on_config, rows_by_source, on_ratios,
-                      llc_ver, f" --corpus {c}")
-    else:
-        # All corpora: write combined PERF_REPORT.md with corpus sections
-        report_file = REPORT_FILE
-        lines = []
-        lines.append("# AMDGPU CoExec Scheduler Perf Report")
-        lines.append("")
-        lines.append(f"Corpora: {', '.join(corpora)}.")
-        lines.append("")
-        lines.append("Warm cycle counts of the innermost hot loop for each corpus kernel, "
-                     "measured by the AMDGPU static simulator, comparing the CoExec scheduler "
-                     "off versus on.")
-        lines.append("")
-        lines.append(f"- llc: `{llc_ver}`")
-        lines.append(f"- Generated by: `perf_test.py --report`")
-        lines.append("")
-        lines.append(f"Lower is better. The `Δ` column is relative to **Off** (negative = faster).")
-        lines.append("")
-        lines.append("## Configurations")
-        lines.append("")
-        lines.append(f"- **Base** (shared by all): `{' '.join(BASE_FLAGS)}`")
-        lines.append(f"- **Off**: base only, default scheduler.")
-        lines.append(f"- **On+tuned** (basic): base + `{' '.join(COEXEC_FLAGS)}` + the per-test flags "
-                     f"from each kernel's `note.txt` Flags section.")
-        lines.append(f"- **On** (mlkernelcorpus): base + `{' '.join(COEXEC_FLAGS)}`.")
-        lines.append("")
-
-        all_on_ratios: List[float] = []
-        total_kernels = 0
-
-        for c in corpora:
-            if c not in corpus_data:
-                continue
-            rows_by_source, on_ratios = corpus_data[c]
-            on_config = CORPUS_ON_CONFIG[c]
-            on_key = on_config.key
-            on_label = on_config.label
-            all_on_ratios.extend(on_ratios)
-
-            lines.append(f"# {c}")
-            lines.append("")
-
-            for source, rows in rows_by_source.items():
-                lines.append(f"## {source}")
-                lines.append("")
-                lines.append(f"| Kernel | Off | {on_label} | Δ |")
-                lines.append("|---|---:|---:|---:|")
-                for kernel, cyc in rows:
-                    lines.append(
-                        f"| {kernel} | {_cell(cyc.get('off'))} | {_cell(cyc.get(on_key))} | "
-                        f"{_pct_cell(_pct(cyc.get(on_key), cyc.get('off')))} |"
-                    )
-                lines.append("")
-                total_kernels += len(rows)
-
-            # Per-corpus summary
-            corpus_total = sum(len(r) for r in rows_by_source.values())
-            improved = sum(1 for r in on_ratios if r < 1.0)
-            regressed = sum(1 for r in on_ratios if r > 1.0)
-            unchanged = sum(1 for r in on_ratios if r == 1.0)
-            g = _geomean_pct(on_ratios)
-            m = _median_pct(on_ratios)
-            lines.append(f"### {c} Summary")
-            lines.append("")
-            lines.append(f"- Kernels measured: {corpus_total}")
-            lines.append(f"- {on_label} vs Off: {improved} faster, {regressed} slower, {unchanged} unchanged")
-            if g is not None:
-                lines.append(f"- Geomean Δ {on_label} vs Off: {g:+.1f}%")
-            if m is not None:
-                lines.append(f"- Median Δ {on_label} vs Off: {m:+.1f}%")
-            lines.append("")
-
-        # Overall summary
-        g = _geomean_pct(all_on_ratios)
-        m = _median_pct(all_on_ratios)
-        lines.append("## Overall Summary")
-        lines.append("")
-        lines.append(f"- Total kernels measured: {total_kernels}")
-        if g is not None:
-            lines.append(f"- Geomean Δ On vs Off: {g:+.1f}%")
-        if m is not None:
-            lines.append(f"- Median Δ On vs Off: {m:+.1f}%")
-        lines.append("")
-        lines.append("Geometric mean is used to average per-kernel ratios; it is not skewed "
-                     "by a single large outlier the way an arithmetic mean of percentages is.")
-        lines.append("")
-
-        report_file.write_text("\n".join(lines) + "\n")
-        print(f"\nWrote {report_file} ({total_kernels} kernels" +
-              (f", geomean On vs Off {g:+.1f}%)" if g is not None else ")"))
-
-        for c in corpora:
-            if c not in corpus_data:
-                continue
-            rows_by_source, on_ratios = corpus_data[c]
-            on_config = CORPUS_ON_CONFIG[c]
-            per_corpus_file = _report_file_for_corpus(c)
-            _write_report(per_corpus_file, c, on_config, rows_by_source,
-                          on_ratios, llc_ver, f" --corpus {c}")
-
+    print(f"\nWrote {report_file}")
+    if g is not None:
+        print(f"  {total} kernels, geomean {on_label} vs Off {g:+.1f}%")
     return 0
 
 
 def main():
     parser = argparse.ArgumentParser(description="Run performance regression tests")
-    parser.add_argument("--corpus", choices=[CORPUS_BASIC, CORPUS_MLKERNELCORPUS],
-                        default=None,
-                        help="Run only the specified corpus (default: all corpora)")
     parser.add_argument("--update", action="store_true",
                         help="Update baseline with current results")
     parser.add_argument("--update-on-pass", action="store_true",
@@ -812,63 +649,61 @@ def main():
                         dest="llc_flags",
                         help="Extra llc flag applied to every kernel run (repeatable).")
     parser.add_argument("--report", action="store_true",
-                        help="Run Off/On(+tuned) for every kernel and write PERF_REPORT.md")
+                        help="Run Off/On+tuned for every kernel and write PERF_REPORT.md")
+    parser.add_argument("--full", action="store_true",
+                        help="Use the full MLKernelCorpus (submodule) instead of the built-in MI450 corpus")
     args = parser.parse_args()
 
-    if args.migration_target and args.corpus == CORPUS_MLKERNELCORPUS:
-        print("Error: --migration-target is not supported with --corpus mlkernelcorpus (no note.txt files)")
+    if args.full and args.migration_target:
+        print("Error: --migration-target is not supported with --full (no note.txt files in full corpus)")
         return 1
 
-    if args.migration_target and args.corpus is None:
-        # migration-target only has data for basic corpus
-        args.corpus = CORPUS_BASIC
-
     if args.list:
-        for corpus_name, f in find_test_files(corpus=args.corpus):
-            print(get_test_name(corpus_name, f))
+        for f in find_test_files(full=args.full):
+            print(get_test_name(f, full=args.full))
         return 0
 
     if args.report:
-        return generate_report(verbose=args.verbose, user_flags=args.llc_flags, corpus=args.corpus)
+        return generate_report(verbose=args.verbose, user_flags=args.llc_flags, full=args.full)
 
-    corpora = resolve_corpora(args.corpus)
-    corpus_label = ", ".join(corpora)
-    print(f"Running performance tests (corpora: {corpus_label})...")
+    corpus_label = "full corpus" if args.full else "MI450 corpus"
+    print(f"Running performance tests ({corpus_label})...")
     print(f"LLC: {get_llc_path()}")
     if args.llc_flags:
         print(f"Extra llc flags: {' '.join(args.llc_flags)}")
 
+    # Resolve baseline file names for display.
+    if args.full:
+        bl_file = BASELINE_FULL_FILE
+        sbl_file = SCHED_BASELINE_FULL_FILE
+    else:
+        bl_file = BASELINE_FILE
+        sbl_file = SCHED_BASELINE_FILE
+
     # --update updates both baselines, ignoring --sched-only
     if args.update or args.update_on_pass:
-        existing_baseline = load_baseline(sched_only=False)
-        existing_sched_baseline = load_baseline(sched_only=True)
-        existing_spills = []
-        if SPILLS_FILE.exists():
-            with open(SPILLS_FILE) as f:
-                existing_spills = json.load(f)
-
-        print(f"Baseline: {BASELINE_FILE}")
+        print(f"Baseline: {bl_file}")
         print()
-        results = run_tests(verbose=args.verbose, migration_target=args.migration_target, sched_only=False, user_flags=args.llc_flags, corpus=args.corpus)
+        results = run_tests(verbose=args.verbose, migration_target=args.migration_target, sched_only=False, user_flags=args.llc_flags, full=args.full)
         print_summary(results, migration_target=args.migration_target, sched_only=False)
         all_passed = all(r.passed for r in results)
 
         print(f"\nRunning sched-only tests...")
-        print(f"Baseline: {SCHED_BASELINE_FILE}")
+        print(f"Baseline: {sbl_file}")
         print(f"Mode: sched-only (--amdgpu-static-sim-measure-sched=1)")
         print()
-        sched_results = run_tests(verbose=args.verbose, migration_target=args.migration_target, sched_only=True, user_flags=args.llc_flags, corpus=args.corpus)
+        sched_results = run_tests(verbose=args.verbose, migration_target=args.migration_target, sched_only=True, user_flags=args.llc_flags, full=args.full)
         print_summary(sched_results, migration_target=args.migration_target, sched_only=True)
         sched_all_passed = all(r.passed for r in sched_results)
 
         if args.update:
-            update_baseline(results, existing_baseline, sched_only=False)
-            update_baseline(sched_results, existing_sched_baseline, sched_only=True)
-            save_spills(results, existing_spills, corpus=args.corpus)
+            update_baseline(results, sched_only=False, full=args.full)
+            update_baseline(sched_results, sched_only=True, full=args.full)
+            save_spills(results, full=args.full)
         elif args.update_on_pass and all_passed and sched_all_passed:
-            update_baseline(results, existing_baseline, sched_only=False)
-            update_baseline(sched_results, existing_sched_baseline, sched_only=True)
-            save_spills(results, existing_spills, corpus=args.corpus)
+            update_baseline(results, sched_only=False, full=args.full)
+            update_baseline(sched_results, sched_only=True, full=args.full)
+            save_spills(results, full=args.full)
 
         return 0 if (all_passed and sched_all_passed) else 1
 
@@ -877,15 +712,15 @@ def main():
         if args.migration_target:
             print(f"Baseline: Sched Perf targets from note.txt files")
         else:
-            print(f"Baseline: {SCHED_BASELINE_FILE}")
+            print(f"Baseline: {sbl_file}")
         print(f"Mode: sched-only (--amdgpu-static-sim-measure-sched=1)")
     elif args.migration_target:
         print(f"Baseline: migration targets from note.txt files")
     else:
-        print(f"Baseline: {BASELINE_FILE}")
+        print(f"Baseline: {bl_file}")
     print()
 
-    results = run_tests(verbose=args.verbose, migration_target=args.migration_target, sched_only=args.sched_only, user_flags=args.llc_flags, corpus=args.corpus)
+    results = run_tests(verbose=args.verbose, migration_target=args.migration_target, sched_only=args.sched_only, user_flags=args.llc_flags, full=args.full)
     print_summary(results, migration_target=args.migration_target, sched_only=args.sched_only)
 
     all_passed = all(r.passed for r in results)
