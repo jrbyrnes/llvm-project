@@ -80,7 +80,7 @@ N_WEIGHTS = len(WEIGHT_NAMES)
 # Each is (json_key, default_value, min, max).  Normalized to [0, 1] in the
 # search space so that CMA-ES sees a scale comparable to the log10 weights.
 EXTRA_KNOBS = [
-    ("VGPRThresholdPercent", 100, 0, 100),
+    #("VGPRThresholdPercent", 100, 0, 100),
 ]
 
 N_EXTRA = len(EXTRA_KNOBS)
