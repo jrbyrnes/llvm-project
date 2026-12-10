@@ -131,6 +131,7 @@ DEFAULT_KERNEL_DIR = Path("/home/jeff/source/MLKernelCorpus/MI450/kernels")
 BASE_FLAGS = [
     "-march=amdgcn",
     "-mcpu=gfx1250",
+    "--amdgpu-sched-strategy=coexec",
     "-amdgpu-enable-static-simulator",
     "-amdgpu-static-sim-inline",
     "-amdgpu-expert-scheduling-mode",
