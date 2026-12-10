@@ -368,7 +368,7 @@ llvm::AMDGPU::CoExecInfo llvm::AMDGPU::getMFMACoExecInfo(unsigned Opcode) {
 }
 
 // Default VGPR threshold percent for coexec scheduler.
-static constexpr unsigned DefaultCoExecVGPRThresholdPercent = 90;
+static constexpr unsigned DefaultCoExecVGPRThresholdPercent = 95;
 
 namespace {
 enum class CoexecExposedMode { Off, Greedy, Roofline };
