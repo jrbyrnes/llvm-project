@@ -368,7 +368,7 @@ llvm::AMDGPU::CoExecInfo llvm::AMDGPU::getMFMACoExecInfo(unsigned Opcode) {
 }
 
 // Default VGPR threshold percent for coexec scheduler.
-static constexpr unsigned DefaultCoExecVGPRThresholdPercent = 100;
+static constexpr unsigned DefaultCoExecVGPRThresholdPercent = 97;
 
 namespace {
 enum class CoexecExposedMode { Off, Greedy, Roofline };
@@ -654,6 +654,7 @@ void RegionMixInfo::reset() {
   for (unsigned I = 0; I < N; ++I) {
     ReadyCount[I] = 0;
     ReadyCycles[I] = 0;
+    StallCycles[I] = 0;
     ScheduledCount[I] = 0;
   }
   SnapshotDirty = true;
@@ -673,7 +674,10 @@ void RegionMixInfo::refreshFromBoundary(SchedBoundary &Zone,
   for (unsigned I = 0; I < N; ++I) {
     ReadyCount[I] = 0;
     ReadyCycles[I] = 0;
+    StallCycles[I] = 0;
   }
+
+  unsigned CurrCycle = Zone.getCurrCycle();
 
   // Snapshot Available + Pending: both have NumPredsLeft == 0 (DAG-ready).
   // Pending entries would cause a structural stall this cycle but are still
@@ -683,6 +687,9 @@ void RegionMixInfo::refreshFromBoundary(SchedBoundary &Zone,
         static_cast<unsigned>(classifyFlavor(*SU->getInstr(), SII));
     ReadyCount[Idx]++;
     ReadyCycles[Idx] += Heurs->getHWUICyclesForMI(SU->getInstr());
+    unsigned ReadyCycle = Zone.isTop() ? SU->TopReadyCycle : SU->BotReadyCycle;
+    if (ReadyCycle > CurrCycle)
+      StallCycles[Idx] += ReadyCycle - CurrCycle;
   };
   for (SUnit *SU : Zone.Available.elements())
     Bump(SU);
@@ -755,6 +762,27 @@ bool WindowSlotDemand::isSatisfied(const RegionMixInfo &Mix) const {
     return false;
 
   return true;
+}
+
+bool WindowSlotDemand::isSatisfiedForWindow(const RegionMixInfo &Mix,
+                                            unsigned WindowSlots) const {
+  if (!isSatisfied(Mix))
+    return false;
+
+  // All filler counts are met. Now check that the stall cycles of the ready
+  // fillers are small enough to fit within the window. If the total stall
+  // across all filler flavors exceeds the window size, the fillers cannot
+  // actually execute inside the coexec window.
+  unsigned StallVALU1c = Mix.getStallCycles(InstructionFlavor::SingleCycleVALU);
+  unsigned StallTRANS = Mix.getStallCycles(InstructionFlavor::TRANS);
+  unsigned StallVMEM = Mix.getStallCycles(InstructionFlavor::VMEM);
+  unsigned StallDS = Mix.getStallCycles(InstructionFlavor::DS);
+  unsigned StallSALU = Mix.getStallCycles(InstructionFlavor::SALU);
+
+  unsigned TotalFillerStalls =
+      StallVALU1c + StallTRANS + StallVMEM + StallDS + StallSALU;
+
+  return TotalFillerStalls <= WindowSlots;
 }
 
 InstructionFlavor
@@ -3034,9 +3062,12 @@ bool CandidateHeuristics::tryShadowMix(
     ProducerSU = TryCand.SU;
 
   // Select the TargetWindow for demand checking. When CurrentWindow is
-  // active and satisfied, switch to NextWindow for lookahead.
+  // active and satisfied (with stalls fitting in the window), switch to
+  // NextWindow for lookahead.
   CoexecWindow *TargetWindow = &CurrentWindow;
-  if (CurrentWindow.IsActive && CurrentWindow.Demand.isSatisfied(MixInfo)) {
+  if (CurrentWindow.IsActive &&
+      CurrentWindow.Demand.isSatisfiedForWindow(
+          MixInfo, CurrentWindow.Demand.totalSlots())) {
     // Populate NextWindow if needed.
     if (!NextWindow.IsPopulated)
       NextWindow.populate(InstructionFlavor::Other, HWUInfo, MixInfo, *SII,
@@ -3070,10 +3101,11 @@ bool CandidateHeuristics::tryShadowMix(
 
   // ---- Producer vs non-producer ----
   // One candidate matches the target producer, the other doesn't.
-  // Prefer producer when demand is satisfied — fillers are ready.
-  // If neither are Producer and the Demand is satified, then tryShadowMix has
+  // Prefer producer when demand is satisfied and filler stalls fit in the
+  // window — fillers are truly ready to execute inside the coexec window.
+  // If neither are Producer and the Demand is satisfied, then tryShadowMix has
   // no opinion.
-  if (Demand.isSatisfied(MixInfo)) {
+  if (Demand.isSatisfiedForWindow(MixInfo, Demand.totalSlots())) {
     if (CandMatchesProducer) {
       LLVM_DEBUG(dbgs() << "ShadowMix: promote producer SU("
                         << Cand.SU->NodeNum << ") — fillers ready\n");
