@@ -62,7 +62,7 @@ BASELINE_FILE = SCRIPT_DIR / "baseline.json"
 SCHED_BASELINE_FILE = SCRIPT_DIR / "sched_baseline.json"
 REPORT_FILE = SCRIPT_DIR / "PERF_REPORT.md"
 
-FULL_CORPUS_DIR = SCRIPT_DIR / "MLKernelCorpus" / "MI450" / "kernels"
+FULL_CORPUS_DIR = SCRIPT_DIR / "MLKernelCorpus" / "MI450"
 BASELINE_FULL_FILE = SCRIPT_DIR / "baseline_full.json"
 SCHED_BASELINE_FULL_FILE = SCRIPT_DIR / "sched_baseline_full.json"
 REPORT_FULL_FILE = SCRIPT_DIR / "PERF_REPORT_FULL.md"
