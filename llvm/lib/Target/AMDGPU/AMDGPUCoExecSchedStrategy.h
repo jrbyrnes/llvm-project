@@ -346,10 +346,19 @@ struct WindowSlotDemand {
   /// Check if ready fillers in \p Mix meet the slot demand.
   bool isSatisfied(const RegionMixInfo &Mix) const;
 
+  /// Check if ready fillers meet the slot demand AND their stall cycles fit
+  /// within \p WindowSlots (the total number of coexec window slots available).
+  /// A filler whose stall exceeds the window capacity cannot actually execute
+  /// inside the window, so it should not count toward satisfaction.
+  bool isSatisfiedForWindow(const RegionMixInfo &Mix,
+                            unsigned WindowSlots) const;
+
   /// Return the flavor with the largest gap between demand and ready count.
   AMDGPU::InstructionFlavor getMostDeficientFlavor(const RegionMixInfo &Mix) const;
 
   bool hasSlots() const { return ISlots > 0 || ESlots > 0 || TRSlots > 0; }
+
+  unsigned totalSlots() const { return ISlots + ESlots + TRSlots + VSlots; }
 
   void clamp(RooflineResult &Roofline) {
     ISlots = std::min(ISlots, Roofline.getWMMAISlotSupplySlots());
@@ -437,6 +446,8 @@ struct RegionMixInfo {
   unsigned ReadyCount[static_cast<unsigned>(AMDGPU::InstructionFlavor::NUM_FLAVORS)] = {};
   unsigned ReadyCycles[static_cast<unsigned>(
       AMDGPU::InstructionFlavor::NUM_FLAVORS)] = {};
+  unsigned StallCycles[static_cast<unsigned>(
+      AMDGPU::InstructionFlavor::NUM_FLAVORS)] = {};
   unsigned ScheduledCount[static_cast<unsigned>(AMDGPU::InstructionFlavor::NUM_FLAVORS)] = {};
 
   void reset();
@@ -451,6 +462,10 @@ struct RegionMixInfo {
 
   unsigned getReadyCycles(AMDGPU::InstructionFlavor F) const {
     return ReadyCycles[static_cast<unsigned>(F)];
+  }
+
+  unsigned getStallCycles(AMDGPU::InstructionFlavor F) const {
+    return StallCycles[static_cast<unsigned>(F)];
   }
 
 private:
