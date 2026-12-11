@@ -15,7 +15,8 @@ Usage:
     ./perf_test.py --full                       # Run tests against baseline_full.json (full MLKernelCorpus)
     ./perf_test.py --update --full              # Update baseline_full.json and sched_baseline_full.json
     ./perf_test.py --full --verbose             # Full corpus with detailed output
-    ./perf_test.py --scoring                    # Run with weighted cost model + best known weights
+    ./perf_test.py --scoring                    # Run with weighted cost model (compiled-in defaults)
+    ./perf_test.py --scoring --weights=W.json   # Run with weighted cost model + custom weights
     ./perf_test.py --scoring --update           # Update scoring baselines
     ./perf_test.py --scoring --full --report    # Full corpus scoring report
 """
@@ -91,16 +92,17 @@ BASE_FLAGS = [
     "--enable-post-misched=0",
 ]
 
-# Flags that turn the CoExec scheduler on.
+# Flags that turn the CoExec scheduler on (tiered heuristics, scoring off).
 COEXEC_FLAGS = [
     "--amdgpu-sched-strategy=coexec",
     "--amdgpu-anti-hints-for-va-vdst",
+    "--amdgpu-coexec-use-scoring=0",
 ]
 
-# Flags for the weighted cost model scoring mode.
+# Flags for the weighted cost model scoring mode (uses compiled-in default
+# weights unless a --weights JSON is provided).
 SCORING_FLAGS = [
     "--amdgpu-coexec-use-scoring=1",
-    f"--amdgpu-sched-config={BEST_CONFIG_FILE}",
 ]
 
 
@@ -115,13 +117,19 @@ class Config:
 
 
 # Off  : base only, default scheduler, no anti-hints.
-# On   : base + CoExec scheduler + anti-hints.
+# On   : base + CoExec scheduler + anti-hints (tiered heuristics).
 # Tuned: On + the per-test tuning flags recorded in each note.txt Flags section.
-# Scoring: On + weighted cost model with best known weights (no note.txt flags).
+# Scoring: CoExec + weighted cost model (default weights, or custom via --weights).
 CONFIG_OFF = Config("off", "Off", list(BASE_FLAGS), use_note_flags=False, strip_sched_strategy=True)
 CONFIG_ON = Config("on", "On", BASE_FLAGS + COEXEC_FLAGS, use_note_flags=False)
 CONFIG_TUNED = Config("tuned", "On+tuned", BASE_FLAGS + COEXEC_FLAGS, use_note_flags=True)
-CONFIG_SCORING = Config("scoring", "Scoring", BASE_FLAGS + COEXEC_FLAGS + SCORING_FLAGS, use_note_flags=False)
+
+
+def _make_scoring_config(weights_path: Optional[Path] = None) -> Config:
+    flags = BASE_FLAGS + COEXEC_FLAGS + SCORING_FLAGS
+    if weights_path:
+        flags = flags + [f"--amdgpu-sched-config={weights_path}"]
+    return Config("scoring", "Scoring", flags, use_note_flags=False)
 
 # Columns of the perf report, left to right.
 REPORT_CONFIGS = [CONFIG_OFF, CONFIG_TUNED]
@@ -370,7 +378,7 @@ def save_baseline(baseline: Dict[str, int], sched_only: bool = False, full: bool
         f.write("\n")
 
 
-def run_tests(verbose: bool = False, migration_target: bool = False, sched_only: bool = False, user_flags: Optional[List[str]] = None, full: bool = False, scoring: bool = False) -> List[TestResult]:
+def run_tests(verbose: bool = False, migration_target: bool = False, sched_only: bool = False, user_flags: Optional[List[str]] = None, full: bool = False, scoring: bool = False, weights_path: Optional[Path] = None) -> List[TestResult]:
     """Run all tests and return results."""
     llc_path = get_llc_path()
     if migration_target:
@@ -386,7 +394,7 @@ def run_tests(verbose: bool = False, migration_target: bool = False, sched_only:
         print("No test files found!")
         return []
 
-    config = CONFIG_SCORING if scoring else REGRESSION_CONFIG
+    config = _make_scoring_config(weights_path) if scoring else REGRESSION_CONFIG
     results = []
 
     for ll_file in ll_files:
@@ -531,7 +539,7 @@ def _pct_cell(p: Optional[float]) -> str:
     return f"{p:+.1f}%"
 
 
-def generate_report(verbose: bool = False, user_flags: Optional[List[str]] = None, full: bool = False, scoring: bool = False) -> int:
+def generate_report(verbose: bool = False, user_flags: Optional[List[str]] = None, full: bool = False, scoring: bool = False, weights_path: Optional[Path] = None) -> int:
     """Run every corpus file under Off / On(+tuned) and write a perf report."""
     llc_path = get_llc_path()
     ll_files = find_test_files(full=full)
@@ -540,8 +548,8 @@ def generate_report(verbose: bool = False, user_flags: Optional[List[str]] = Non
         return 1
 
     if scoring:
-        on_config = CONFIG_SCORING
-        report_configs = [CONFIG_OFF, CONFIG_SCORING]
+        on_config = _make_scoring_config(weights_path)
+        report_configs = [CONFIG_OFF, on_config]
         report_file = SCORING_REPORT_FULL_FILE if full else SCORING_REPORT_FILE
     elif full:
         on_config = CONFIG_ON
@@ -691,7 +699,9 @@ def main():
     parser.add_argument("--full", action="store_true",
                         help="Use the full MLKernelCorpus (submodule) instead of the built-in MI450 corpus")
     parser.add_argument("--scoring", action="store_true",
-                        help="Use weighted cost model with best known weights instead of note.txt flags")
+                        help="Use weighted cost model (default compiled-in weights unless --weights is given)")
+    parser.add_argument("--weights", type=str, default=None, metavar="JSON",
+                        help="Path to a sched-config JSON for --scoring (omit to use compiled-in defaults)")
     args = parser.parse_args()
 
     if args.full and args.migration_target:
@@ -707,15 +717,20 @@ def main():
             print(get_test_name(f, full=args.full))
         return 0
 
+    weights_path = Path(args.weights).resolve() if args.weights else None
+
     if args.report:
-        return generate_report(verbose=args.verbose, user_flags=args.llc_flags, full=args.full, scoring=args.scoring)
+        return generate_report(verbose=args.verbose, user_flags=args.llc_flags, full=args.full, scoring=args.scoring, weights_path=weights_path)
 
     corpus_label = "full corpus" if args.full else "MI450 corpus"
     mode_label = "scoring" if args.scoring else "performance"
     print(f"Running {mode_label} tests ({corpus_label})...")
     print(f"LLC: {get_llc_path()}")
     if args.scoring:
-        print(f"Mode: scoring (weighted cost model + {BEST_CONFIG_FILE.name})")
+        if weights_path:
+            print(f"Mode: scoring (weighted cost model + {weights_path.name})")
+        else:
+            print("Mode: scoring (weighted cost model, compiled-in defaults)")
     if args.llc_flags:
         print(f"Extra llc flags: {' '.join(args.llc_flags)}")
 
@@ -727,7 +742,7 @@ def main():
     if args.update or args.update_on_pass:
         print(f"Baseline: {bl_file}")
         print()
-        results = run_tests(verbose=args.verbose, migration_target=args.migration_target, sched_only=False, user_flags=args.llc_flags, full=args.full, scoring=args.scoring)
+        results = run_tests(verbose=args.verbose, migration_target=args.migration_target, sched_only=False, user_flags=args.llc_flags, full=args.full, scoring=args.scoring, weights_path=weights_path)
         print_summary(results, migration_target=args.migration_target, sched_only=False)
         all_passed = all(r.passed for r in results)
 
@@ -735,7 +750,7 @@ def main():
         print(f"Baseline: {sbl_file}")
         print(f"Mode: sched-only (--amdgpu-static-sim-measure-sched=1)")
         print()
-        sched_results = run_tests(verbose=args.verbose, migration_target=args.migration_target, sched_only=True, user_flags=args.llc_flags, full=args.full, scoring=args.scoring)
+        sched_results = run_tests(verbose=args.verbose, migration_target=args.migration_target, sched_only=True, user_flags=args.llc_flags, full=args.full, scoring=args.scoring, weights_path=weights_path)
         print_summary(sched_results, migration_target=args.migration_target, sched_only=True)
         sched_all_passed = all(r.passed for r in sched_results)
 
@@ -763,7 +778,7 @@ def main():
         print(f"Baseline: {bl_file}")
     print()
 
-    results = run_tests(verbose=args.verbose, migration_target=args.migration_target, sched_only=args.sched_only, user_flags=args.llc_flags, full=args.full, scoring=args.scoring)
+    results = run_tests(verbose=args.verbose, migration_target=args.migration_target, sched_only=args.sched_only, user_flags=args.llc_flags, full=args.full, scoring=args.scoring, weights_path=weights_path)
     print_summary(results, migration_target=args.migration_target, sched_only=args.sched_only)
 
     all_passed = all(r.passed for r in results)
