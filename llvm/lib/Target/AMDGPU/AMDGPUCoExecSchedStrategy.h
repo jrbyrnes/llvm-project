@@ -190,6 +190,10 @@ private:
   /// Try to update PrioritySUs with a new \p SU.
   void updatePrioritySUsWith(SUnit *SU);
 
+  /// Rebuild PrioritySUs sorted by depth, tie-broken on NodeNum.
+  /// Used for WMMA where a fixed ordering is needed.
+  void rebuildPrioritySUsByDepth();
+
   /// Estimated cycles of this flavor that will execute outside any coexec
   /// window (i.e. cannot be hidden behind a producer's shadow). Populated
   /// once at region init from either a hand-ordered allocation or the
