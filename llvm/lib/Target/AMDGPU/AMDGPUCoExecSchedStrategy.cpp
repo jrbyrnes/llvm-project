@@ -1228,8 +1228,29 @@ void HardwareUnitInfo::rebuildPrioritySUs() {
     return;
   PrioritySUs.clear();
   PriorityHeadFrees.reset();
+
+  if (Type == AMDGPU::InstructionFlavor::WMMA) {
+    rebuildPrioritySUsByDepth();
+    return;
+  }
+
   for (auto *SU : AllSUs)
     updatePrioritySUsWith(SU);
+}
+
+void HardwareUnitInfo::rebuildPrioritySUsByDepth() {
+  SmallVector<SUnit *, 16> Sorted;
+  for (auto *SU : AllSUs) {
+    if (!SU->isScheduled)
+      Sorted.push_back(SU);
+  }
+  llvm::sort(Sorted, [](const SUnit *A, const SUnit *B) {
+    if (A->getDepth() != B->getDepth())
+      return A->getDepth() < B->getDepth();
+    return A->NodeNum < B->NodeNum;
+  });
+  for (auto *SU : Sorted)
+    PrioritySUs.insert(SU);
 }
 
 void HardwareUnitInfo::insert(SUnit *SU, unsigned BlockingCycles) {
