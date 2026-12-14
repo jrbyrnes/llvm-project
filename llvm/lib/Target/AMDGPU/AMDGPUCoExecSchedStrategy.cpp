@@ -1066,21 +1066,25 @@ static LaneBitmask getLanesRead(const MachineRegisterInfo &MRI,
   return Lanes;
 }
 
-/// The net number of VGPRs/AGPRs scheduling \p SU frees: the registers it reads
-/// that no other unscheduled instruction needs, minus the registers it
-/// defines. An instruction that redefines a register in place, like an
-/// accumulating WMMA, frees nothing and defines nothing: its tied use and def
-/// are left out, so it nets zero whether the accumulator was defined in the
-/// region or before it.
+/// Returns a pair describing register pressure relief from scheduling \p SU:
+///   first  — the number of use-registers this instruction fully frees (last
+///            unscheduled use across all lanes);
+///   second — the minimum number of lanes still needed by other unscheduled
+///            readers, among use-registers that are NOT fully freed.  Provides
+///            a tiebreaker: lower means closer to freeing another register.
+///            Zero when every use-register is freed or the instruction has no
+///            counted vector-register uses.
 ///
-/// Registers are counted by lanes: a read frees the lanes that no other
-/// unscheduled reader needs, and a def is charged for the lanes it writes.
+/// Both elements are subreg-aware: lanes, not whole registers, determine
+/// whether a use-register is freed and how many uses remain.
+///
+/// Tied uses (in-place redefinitions such as accumulating WMMA) are excluded.
 ///
 /// TODO: SGPRs have a separate budget and are not counted yet.
-static int getRegFreeDelta(const SUnit *SU) {
+static std::pair<int, int> getRegFreeDelta(const SUnit *SU) {
   const MachineInstr *MI = SU->getInstr();
   if (!MI)
-    return 0;
+    return {0, 0};
   const MachineRegisterInfo &MRI = MI->getMF()->getRegInfo();
   const SIRegisterInfo *TRI = static_cast<const SIRegisterInfo *>(
       MI->getMF()->getSubtarget().getRegisterInfo());
@@ -1108,24 +1112,25 @@ static int getRegFreeDelta(const SUnit *SU) {
     }
   }
 
-  int Delta = 0;
-  for (const auto &[Reg, Other] : OtherLanes)
-    Delta += SIRegisterInfo::getNumCoveredRegs(
-        getLanesRead(MRI, *TRI, *MI, Reg) & ~Other);
-  for (const MachineOperand &Def : MI->defs()) {
-    if (!Def.isReg() || Def.isTied() ||
-        !isCountedVectorReg(MRI, *TRI, Def.getReg()))
-      continue;
-    Register DefReg = Def.getReg();
-    Delta -= SIRegisterInfo::getNumCoveredRegs(
-        Def.getSubReg() ? TRI->getSubRegIndexLaneMask(Def.getSubReg())
-                        : MRI.getMaxLaneMaskForVReg(DefReg));
+  int Frees = 0;
+  int MinRemaining = std::numeric_limits<int>::max();
+  for (const auto &[Reg, Other] : OtherLanes) {
+    LaneBitmask MyLanes = getLanesRead(MRI, *TRI, *MI, Reg);
+    LaneBitmask Overlap = Other & MyLanes;
+    if (Overlap == LaneBitmask::getNone()) {
+      ++Frees;
+    } else {
+      int Remaining = SIRegisterInfo::getNumCoveredRegs(Overlap);
+      MinRemaining = std::min(MinRemaining, Remaining);
+    }
   }
-  return Delta;
+  if (MinRemaining == std::numeric_limits<int>::max())
+    MinRemaining = 0;
+  return {Frees, MinRemaining};
 }
 
-int HardwareUnitInfo::getCachedRegFreeDelta(const SUnit *SU) {
-  std::optional<int> &Slot = (*RegFreeCache)[SU->NodeNum];
+std::pair<int, int> HardwareUnitInfo::getCachedRegFreeDelta(const SUnit *SU) {
+  std::optional<std::pair<int, int>> &Slot = (*RegFreeCache)[SU->NodeNum];
   if (!Slot)
     Slot = getRegFreeDelta(SU);
   return *Slot;
@@ -1145,21 +1150,36 @@ void HardwareUnitInfo::updatePrioritySUsWith(SUnit *Cand) {
 
   if (!PriorityHeadFrees)
     PriorityHeadFrees = getCachedRegFreeDelta(Existing);
-  int CandFrees = getCachedRegFreeDelta(Cand);
-  LLVM_DEBUG(dbgs() << "      Existing: frees=" << *PriorityHeadFrees
-                    << "  Candidate: frees=" << CandFrees << "\n");
+  auto CandDelta = getCachedRegFreeDelta(Cand);
+  auto [CandFrees, CandRemaining] = CandDelta;
+  auto [ExistingFrees, ExistingRemaining] = *PriorityHeadFrees;
+  LLVM_DEBUG(dbgs() << "      Existing: frees=" << ExistingFrees
+                    << " minRemaining=" << ExistingRemaining
+                    << "  Candidate: frees=" << CandFrees
+                    << " minRemaining=" << CandRemaining << "\n");
 
-  if (CandFrees < *PriorityHeadFrees)
+  if (CandFrees < ExistingFrees)
     return;
 
-  if (CandFrees == *PriorityHeadFrees) {
+  if (CandFrees > ExistingFrees) {
+    PrioritySUs.clear();
+    PrioritySUs.insert(Cand);
+    PriorityHeadFrees = CandDelta;
+    return;
+  }
+
+  // Frees are equal: break tie by fewest remaining uses (lower is better).
+  if (CandRemaining > ExistingRemaining)
+    return;
+
+  if (CandRemaining == ExistingRemaining) {
     PrioritySUs.insert(Cand);
     return;
   }
 
   PrioritySUs.clear();
   PrioritySUs.insert(Cand);
-  PriorityHeadFrees = CandFrees;
+  PriorityHeadFrees = CandDelta;
 }
 
 void HardwareUnitInfo::rebuildPrioritySUs() {

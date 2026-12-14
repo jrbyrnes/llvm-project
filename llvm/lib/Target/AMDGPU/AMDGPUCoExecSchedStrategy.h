@@ -175,15 +175,17 @@ private:
   unsigned BufferCycles = 0;
 
   /// getRegFreeDelta() of the head of PrioritySUs, once computed.
-  std::optional<int> PriorityHeadFrees;
+  /// First: number of registers freed; second: min remaining uses among
+  /// non-freed use-registers.
+  std::optional<std::pair<int, int>> PriorityHeadFrees;
 
   /// getRegFreeDelta() of every SU in the region, indexed by NodeNum and owned
   /// by CandidateHeuristics. An entry is cleared when an SU that shares an
   /// operand with it is scheduled.
-  SmallVectorImpl<std::optional<int>> *RegFreeCache = nullptr;
+  SmallVectorImpl<std::optional<std::pair<int, int>>> *RegFreeCache = nullptr;
 
   /// \returns getRegFreeDelta(\p SU), from RegFreeCache when it is valid.
-  int getCachedRegFreeDelta(const SUnit *SU);
+  std::pair<int, int> getCachedRegFreeDelta(const SUnit *SU);
 
   /// Try to update PrioritySUs with a new \p SU.
   void updatePrioritySUsWith(SUnit *SU);
@@ -201,7 +203,7 @@ private:
 public:
   HardwareUnitInfo() {}
 
-  void setRegFreeCache(SmallVectorImpl<std::optional<int>> *Cache) {
+  void setRegFreeCache(SmallVectorImpl<std::optional<std::pair<int, int>>> *Cache) {
     RegFreeCache = Cache;
   }
 
@@ -472,7 +474,7 @@ protected:
   AMDGPU::CarriedLatency RegionCarriedLatency = AMDGPU::CarriedLatency::Off;
   DenseMap<MachineInstr *, unsigned> CarriedLatencies;
   /// See HardwareUnitInfo::RegFreeCache.
-  SmallVector<std::optional<int>, 0> RegFreeCache;
+  SmallVector<std::optional<std::pair<int, int>>, 0> RegFreeCache;
 
   /// Clear the cached register-free delta of every SU whose delta changes
   /// because \p SU was scheduled: the other readers of the registers it reads.
