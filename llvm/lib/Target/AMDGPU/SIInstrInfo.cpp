@@ -12197,7 +12197,7 @@ unsigned SIInstrInfo::getDSLatencyMultiplier(const MachineFunction &MF) {
   // by the command line option.
   if (DSLatency.getNumOccurrences() == 0 &&
       AMDGPU::getSchedStrategy(F) == "coexec")
-    return 4;
+    return 3;
 
   switch (DSLatency) {
   case DSLatencyMode::Fast:
