@@ -58,6 +58,7 @@ struct SchedConfig {
   std::optional<double> WCluster;
   std::optional<double> WWeak;
   std::optional<double> WRegMax;
+  std::optional<double> WVdstOverLap;
   std::optional<double> WLatency;
   std::optional<double> WNodeOrder;
 };

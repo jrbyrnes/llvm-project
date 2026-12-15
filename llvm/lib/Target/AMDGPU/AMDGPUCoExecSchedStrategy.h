@@ -477,6 +477,7 @@ struct CoExecScoreWeights {
   double Cluster = 1e3;
   double Weak = 1e2;
   double RegMax = 1e1;
+  double VdstOverLap = 1e0;
   double Latency = 1e0;
   double NodeOrder = 1e-1;
 };
@@ -809,6 +810,12 @@ public:
   /// Returns (PrioritySUs.size - I) / PrioritySUs.size where I is the
   /// priority index of SU across all HWUIs, 0.0 if not found.
   double scoreCriticalResourcePrio(SUnit *SU) const;
+
+  /// Score the overlap of live ranges that require va_vdst wait instructions.
+  /// Positive for definitions that create new va_vdst-requiring live ranges
+  /// (TRANS->VALU RAW or VALU->LDS/VMEM RAW), negative for instructions that
+  /// consume such live ranges (first unscheduled use that retires the wait).
+  double scoreVdstOverLap(SUnit *SU) const;
 };
 
 class AMDGPUCoExecSchedStrategy final : public GCNSchedStrategy {

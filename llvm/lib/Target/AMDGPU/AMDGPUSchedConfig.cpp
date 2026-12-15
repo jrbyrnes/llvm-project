@@ -145,6 +145,7 @@ AMDGPU::SchedConfig AMDGPU::parseSchedConfig(StringRef Path) {
   Cfg.WCluster = getOptionalDouble(*Root, "WCluster");
   Cfg.WWeak = getOptionalDouble(*Root, "WWeak");
   Cfg.WRegMax = getOptionalDouble(*Root, "WRegMax");
+  Cfg.WVdstOverLap = getOptionalDouble(*Root, "WVdstOverLap");
   Cfg.WLatency = getOptionalDouble(*Root, "WLatency");
   Cfg.WNodeOrder = getOptionalDouble(*Root, "WNodeOrder");
 

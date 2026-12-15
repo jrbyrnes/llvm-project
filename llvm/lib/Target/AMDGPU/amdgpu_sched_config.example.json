@@ -27,6 +27,7 @@
   "WCluster": 4.7080e+03,
   "WWeak": 2.5888e+03,
   "WRegMax": 7.6756e-06,
+  "WVdstOverLap": 1.0000e+00,
   "WLatency": 1.0989e+01,
   "WNodeOrder": 1.0051e-06
 }

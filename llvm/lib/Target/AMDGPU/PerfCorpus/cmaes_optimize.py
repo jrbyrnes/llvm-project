@@ -63,6 +63,7 @@ WEIGHT_NAMES = [
     "WCluster",
     "WWeak",
     "WRegMax",
+    "WVdstOverLap",
     "WLatency",
     "WNodeOrder",
 ]
@@ -71,7 +72,7 @@ DEFAULT_WEIGHTS = [
     1e15, 1e14, 1e13, 1e12, 1e11, 1e10, 1e9,
     1e8, 5e7, 2.5e7, 1.25e7,
     1e6, 5e5, 1e5, 5e4, 1e4,
-    1e3, 1e2, 1e1, 1e0, 1e-1,
+    1e3, 1e2, 1e1, 1e0, 1e0, 1e-1,
 ]
 
 N_WEIGHTS = len(WEIGHT_NAMES)
