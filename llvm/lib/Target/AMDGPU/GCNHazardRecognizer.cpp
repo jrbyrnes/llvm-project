@@ -4793,8 +4793,8 @@ bool GCNHazardRecognizer::fixTransF16ToPartialVGPRWriteHazard(
     unsigned Opc = I.getOpcode();
     const MCInstrDesc &Desc = TII.get(Opc);
     switch (Desc.operands()[0].OperandType) {
-    case AMDGPU::OPERAND_REG_BF16:
-    case AMDGPU::OPERAND_REG_FP16:
+    case AMDGPU::OPERAND_REG_IMM_BF16:
+    case AMDGPU::OPERAND_REG_IMM_FP16:
       break;
     default:
       return NoHazardFound;
