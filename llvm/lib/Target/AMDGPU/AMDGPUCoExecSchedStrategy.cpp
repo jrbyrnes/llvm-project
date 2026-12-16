@@ -509,9 +509,6 @@ static cl::opt<double> WRegMax(
 static cl::opt<double> WLatency(
     "amdgpu-coexec-w-latency", cl::Hidden, cl::init(1.0989e+01),
     cl::desc("Scoring weight for latency heuristic."));
-static cl::opt<double> WVdstOverLap(
-    "amdgpu-coexec-w-vdst-overlap", cl::Hidden, cl::init(1e0),
-    cl::desc("Scoring weight for va_vdst live range overlap heuristic."));
 static cl::opt<double> WNodeOrder(
     "amdgpu-coexec-w-node-order", cl::Hidden, cl::init(1.0051e-06),
     cl::desc("Scoring weight for node order tiebreaker."));
@@ -3213,7 +3210,6 @@ static void loadSchedConfig() {
   applyConfigValue(WCluster, Cfg.WCluster);
   applyConfigValue(WWeak, Cfg.WWeak);
   applyConfigValue(WRegMax, Cfg.WRegMax);
-  applyConfigValue(WVdstOverLap, Cfg.WVdstOverLap);
   applyConfigValue(WLatency, Cfg.WLatency);
   applyConfigValue(WNodeOrder, Cfg.WNodeOrder);
 }
@@ -3259,7 +3255,6 @@ AMDGPUCoExecSchedStrategy::AMDGPUCoExecSchedStrategy(
   Weights.Cluster = WCluster;
   Weights.Weak = WWeak;
   Weights.RegMax = WRegMax;
-  Weights.VdstOverLap = WVdstOverLap;
   Weights.Latency = WLatency;
   Weights.NodeOrder = WNodeOrder;
 }
@@ -3784,121 +3779,6 @@ double CandidateHeuristics::scoreCriticalResourcePrio(SUnit *SU) const {
   return 0.0;
 }
 
-double CandidateHeuristics::scoreVdstOverLap(SUnit *SU) const {
-  MachineInstr *MI = SU->getInstr();
-  if (!MI)
-    return 0.0;
-
-  InstructionFlavor Flavor = classifyFlavor(*MI, *SII);
-  int Score = 0;
-
-  bool IsTrans = Flavor == InstructionFlavor::TRANS;
-  bool IsVALU = Flavor == InstructionFlavor::SingleCycleVALU ||
-                Flavor == InstructionFlavor::MultiCycleVALU;
-  bool IsLDSOrVMEM = Flavor == InstructionFlavor::DS ||
-                     Flavor == InstructionFlavor::VMEM;
-
-  // TRANS defining a register with VALU uses creates a va_vdst live range.
-  if (IsTrans) {
-    for (const SDep &Succ : SU->Succs) {
-      if (Succ.getKind() != SDep::Data)
-        continue;
-      SUnit *SuccSU = Succ.getSUnit();
-      if (!SuccSU->getInstr())
-        continue;
-      InstructionFlavor SuccFlavor =
-          classifyFlavor(*SuccSU->getInstr(), *SII);
-      if (SuccFlavor == InstructionFlavor::SingleCycleVALU ||
-          SuccFlavor == InstructionFlavor::MultiCycleVALU) {
-        ++Score;
-        break;
-      }
-    }
-  }
-
-  // VALU defining a register with VMEM or LDS uses creates a va_vdst live
-  // range.
-  if (IsVALU) {
-    for (const SDep &Succ : SU->Succs) {
-      if (Succ.getKind() != SDep::Data)
-        continue;
-      SUnit *SuccSU = Succ.getSUnit();
-      if (!SuccSU->getInstr())
-        continue;
-      InstructionFlavor SuccFlavor =
-          classifyFlavor(*SuccSU->getInstr(), *SII);
-      if (SuccFlavor == InstructionFlavor::DS ||
-          SuccFlavor == InstructionFlavor::VMEM) {
-        ++Score;
-        break;
-      }
-    }
-  }
-
-  // VALU consuming the first unscheduled use of a TRANS def retires a va_vdst
-  // live range.
-  if (IsVALU) {
-    for (const SDep &Pred : SU->Preds) {
-      if (Pred.getKind() != SDep::Data)
-        continue;
-      SUnit *PredSU = Pred.getSUnit();
-      if (!PredSU->getInstr())
-        continue;
-      if (classifyFlavor(*PredSU->getInstr(), *SII) != InstructionFlavor::TRANS)
-        continue;
-      // Check if this SU is the first unscheduled use of PredSU.
-      bool IsFirstUnscheduledUse = true;
-      for (const SDep &PredSucc : PredSU->Succs) {
-        if (PredSucc.getKind() != SDep::Data)
-          continue;
-        SUnit *OtherUse = PredSucc.getSUnit();
-        if (OtherUse == SU)
-          continue;
-        if (!OtherUse->isScheduled) {
-          IsFirstUnscheduledUse = false;
-          break;
-        }
-      }
-      if (IsFirstUnscheduledUse)
-        --Score;
-    }
-  }
-
-  // LDS/VMEM consuming the first unscheduled use of a VALU def retires a
-  // va_vdst live range.
-  if (IsLDSOrVMEM) {
-    for (const SDep &Pred : SU->Preds) {
-      if (Pred.getKind() != SDep::Data)
-        continue;
-      SUnit *PredSU = Pred.getSUnit();
-      if (!PredSU->getInstr())
-        continue;
-      InstructionFlavor PredFlavor =
-          classifyFlavor(*PredSU->getInstr(), *SII);
-      if (PredFlavor != InstructionFlavor::SingleCycleVALU &&
-          PredFlavor != InstructionFlavor::MultiCycleVALU)
-        continue;
-      // Check if this SU is the first unscheduled use of PredSU.
-      bool IsFirstUnscheduledUse = true;
-      for (const SDep &PredSucc : PredSU->Succs) {
-        if (PredSucc.getKind() != SDep::Data)
-          continue;
-        SUnit *OtherUse = PredSucc.getSUnit();
-        if (OtherUse == SU)
-          continue;
-        if (!OtherUse->isScheduled) {
-          IsFirstUnscheduledUse = false;
-          break;
-        }
-      }
-      if (IsFirstUnscheduledUse)
-        --Score;
-    }
-  }
-
-  return static_cast<double>(Score);
-}
-
 bool AMDGPUCoExecSchedStrategy::tryCandidateCoexecScore(
     SchedCandidate &Cand, SchedCandidate &TryCand, SchedBoundary *Zone) {
 
@@ -3981,10 +3861,6 @@ bool AMDGPUCoExecSchedStrategy::tryCandidateCoexecScore(
     }
 
     if (SameBoundary) {
-      // VdstOverLap — prefer consuming va_vdst live ranges over creating new
-      // ones. Negative score = consuming (good), positive = creating (bad).
-      Score.add(W.VdstOverLap, -Heurs.scoreVdstOverLap(C.SU));
-
       // Latency
       if (!RegionPolicy.DisableLatencyHeuristic &&
           C.Policy.ReduceLatency && !Rem.IsAcyclicLatencyLimited) {
