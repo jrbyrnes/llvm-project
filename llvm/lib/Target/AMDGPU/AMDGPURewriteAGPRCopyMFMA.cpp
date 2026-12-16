@@ -159,7 +159,7 @@ bool AMDGPURewriteAGPRCopyMFMAImpl::recomputeRegClassExceptRewritable(
 
     // Inflate to the equivalent AV_* class.
     const TargetRegisterClass *NewRC = TRI.getLargestLegalSuperClass(OldRC, MF);
-    if (OldRC == NewRC)
+    if (!TRI.hasAGPRs(NewRC))
       return false;
 
     // Accumulate constraints from all uses.
@@ -219,7 +219,7 @@ bool AMDGPURewriteAGPRCopyMFMAImpl::recomputeRegClassExceptRewritable(
 
       unsigned OpNo = &MO - &MI->getOperand(0);
       NewRC = MI->getRegClassConstraintEffect(OpNo, NewRC, &TII, &TRI);
-      if (!NewRC || NewRC == OldRC) {
+      if (!NewRC || !TRI.hasAGPRs(NewRC)) {
         LLVM_DEBUG(dbgs() << "User of " << printReg(Reg, &TRI)
                           << " cannot be reassigned to "
                           << (NewRC ? TRI.getRegClassName(NewRC) : "NULL")
