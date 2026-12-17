@@ -4,9 +4,6 @@ Migration target -- loop perf:
 Sched Perf
 1137 warm cycles
 
-Flags
-    --amdgpu-vgpr-excess-threshold-percent=85
-
 KNOWN REGRESSION -- llvm-hash b010a18d bump, 2026-08-05
 2135 warm cycles, was 1355 (+780, +57.6%). The baseline was updated to 2135 to
 keep the corpus green. This is a recorded regression, not an accepted target.
