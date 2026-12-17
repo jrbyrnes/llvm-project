@@ -543,12 +543,13 @@ void GCNSchedStrategy::pickNodeFromQueue(SchedBoundary &Zone,
       VGPRPressure = Pressure[AMDGPU::RegisterPressureSets::VGPR_32];
       AGPRPressure = Pressure[AMDGPU::RegisterPressureSets::AGPR_32];
     } else {
-      GCNRPTracker *T = IsBottomUp
-                            ? static_cast<GCNRPTracker *>(&UpwardTracker)
-                            : static_cast<GCNRPTracker *>(&DownwardTracker);
-      SGPRPressure = T->getPressure().getSGPRNum();
-      VGPRPressure = T->getPressure().getArchVGPRNum();
-      AGPRPressure = T->getPressure().getAGPRNum();
+      // Query the trackers by their own types: the downward tracker adds the
+      // VGPRs in gaps, which a call through GCNRPTracker would skip.
+      GCNRegPressure P = IsBottomUp ? UpwardTracker.getPressure()
+                                    : DownwardTracker.getPressure();
+      SGPRPressure = P.getSGPRNum();
+      VGPRPressure = P.getArchVGPRNum();
+      AGPRPressure = P.getAGPRNum();
     }
   }
   LLVM_DEBUG(dbgs() << "Available Q:\n");

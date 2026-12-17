@@ -23,9 +23,9 @@ void GCNGapTracker::clear() {
   NumGaps = 0;
 }
 
-void GCNGapTracker::reset(MachineBasicBlock::const_iterator Begin,
-                          MachineBasicBlock::const_iterator End,
-                          const LiveIntervals &LIS) {
+void GCNGapTracker::init(MachineBasicBlock::const_iterator Begin,
+                         MachineBasicBlock::const_iterator End,
+                         const LiveIntervals &LIS) {
   clear();
   if (Begin == End)
     return;
@@ -85,7 +85,7 @@ void GCNGapTracker::reset(MachineBasicBlock::const_iterator Begin,
   }
 }
 
-void GCNGapTracker::schedule(const MachineInstr &MI) {
+void GCNGapTracker::advance(const MachineInstr &MI) {
   // The last read of a value opens its VGPR's gap, the next def closes it.
   if (auto It = Reads.find(&MI); It != Reads.end())
     for (auto [Reg, VNI] : It->second)
@@ -101,7 +101,7 @@ unsigned GCNGapTracker::getGapVGPRsAfter(const MachineInstr &MI) const {
   unsigned Result = GapVGPRs;
   if (auto It = Reads.find(&MI); It != Reads.end())
     for (auto [Reg, VNI] : It->second)
-      if (RemainingReads.lookup(VNI) == 1)
+      if (RemainingReads.lookup(VNI) == 1 && !InGap.contains(Reg))
         Result += Widths.lookup(Reg);
   if (auto It = Defs.find(&MI); It != Defs.end())
     for (Register Reg : It->second)
@@ -116,7 +116,7 @@ void GCNGapAdjustedRPTracker::setGapPercent(
   GapPercent = Percent;
   Gaps.clear();
   if (GapPercent)
-    Gaps.reset(Begin, End, LIS);
+    Gaps.init(Begin, End, LIS);
 }
 
 GCNRegPressure GCNGapAdjustedRPTracker::getPressure() const {
@@ -137,5 +137,5 @@ GCNGapAdjustedRPTracker::bumpDownwardPressure(const MachineInstr *MI,
 void GCNGapAdjustedRPTracker::advance(const MachineInstr &MI) {
   GCNManualDownwardRPTracker::advance(MI);
   if (GapPercent)
-    Gaps.schedule(MI);
+    Gaps.advance(MI);
 }

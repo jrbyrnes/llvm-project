@@ -1332,7 +1332,7 @@ unsigned llvm::computeGapAdjustedVGPRPressure(
     MachineBasicBlock::const_iterator RegionEnd,
     const GCNRPTracker::LiveRegSet &LiveIns, LiveIntervals &LIS) {
   GCNGapTracker Gaps;
-  Gaps.reset(RegionBegin, RegionEnd, LIS);
+  Gaps.init(RegionBegin, RegionEnd, LIS);
   GCNDownwardRPTracker RPTracker(LIS);
   if (!RPTracker.reset(*RegionBegin, RegionEnd, &LiveIns))
     return 0;
@@ -1346,7 +1346,7 @@ unsigned llvm::computeGapAdjustedVGPRPressure(
     RPTracker.advance();
     MaxPressure = std::max(
         MaxPressure, RPTracker.moveMaxPressure().getArchVGPRNum() + GapVGPRs);
-    Gaps.schedule(MI);
+    Gaps.advance(MI);
   }
   return MaxPressure;
 }

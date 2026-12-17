@@ -37,7 +37,7 @@ body: |
     MBB = MF.getBlockNumbered(1);
     for (MachineInstr &MI : *MBB)
       Instrs.push_back(&MI);
-    Tracker.reset(MBB->begin(), MBB->end(), *LIS);
+    Tracker.init(MBB->begin(), MBB->end(), *LIS);
   }
 
   const MachineInstr &instr(unsigned I) const { return *Instrs[I]; }
@@ -72,14 +72,14 @@ TEST_F(GCNGapTrackerTest, LiveInGap) {
 
   // The last read opens the gap, the def closes it.
   EXPECT_EQ(Tracker.getGapVGPRsAfter(instr(0)), 1U);
-  Tracker.schedule(instr(0));
+  Tracker.advance(instr(0));
   EXPECT_EQ(Tracker.getGapVGPRs(), 1U);
-  Tracker.schedule(instr(1));
+  Tracker.advance(instr(1));
   EXPECT_EQ(Tracker.getGapVGPRs(), 1U);
   EXPECT_EQ(Tracker.getGapVGPRsAfter(instr(2)), 0U);
-  Tracker.schedule(instr(2));
+  Tracker.advance(instr(2));
   EXPECT_EQ(Tracker.getGapVGPRs(), 0U);
-  Tracker.schedule(instr(3));
+  Tracker.advance(instr(3));
   EXPECT_EQ(Tracker.getGapVGPRs(), 0U);
 }
 
@@ -100,7 +100,7 @@ TEST_F(GCNGapTrackerTest, MultipleGaps) {
   EXPECT_EQ(Tracker.getNumGaps(), 2U);
   unsigned Expected[] = {1, 0, 1, 0, 0, 0};
   for (unsigned I = 0; I < Instrs.size(); ++I) {
-    Tracker.schedule(instr(I));
+    Tracker.advance(instr(I));
     EXPECT_EQ(Tracker.getGapVGPRs(), Expected[I]) << "after instruction " << I;
   }
 }
@@ -120,7 +120,7 @@ TEST_F(GCNGapTrackerTest, ReadModifyWrite) {
   EXPECT_EQ(Tracker.getNumGaps(), 0U);
   for (MachineInstr *MI : Instrs) {
     EXPECT_EQ(Tracker.getGapVGPRsAfter(*MI), 0U);
-    Tracker.schedule(*MI);
+    Tracker.advance(*MI);
     EXPECT_EQ(Tracker.getGapVGPRs(), 0U);
   }
 }
@@ -142,12 +142,12 @@ TEST_F(GCNGapTrackerTest, LastOfSeveralReads) {
   EXPECT_EQ(Tracker.getNumGaps(), 1U);
   // Schedule the reads in reverse order.
   EXPECT_EQ(Tracker.getGapVGPRsAfter(instr(1)), 0U);
-  Tracker.schedule(instr(1));
+  Tracker.advance(instr(1));
   EXPECT_EQ(Tracker.getGapVGPRs(), 0U);
   EXPECT_EQ(Tracker.getGapVGPRsAfter(instr(0)), 1U);
-  Tracker.schedule(instr(0));
+  Tracker.advance(instr(0));
   EXPECT_EQ(Tracker.getGapVGPRs(), 1U);
-  Tracker.schedule(instr(2));
+  Tracker.advance(instr(2));
   EXPECT_EQ(Tracker.getGapVGPRs(), 0U);
 }
 
