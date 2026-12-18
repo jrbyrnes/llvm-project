@@ -3,10 +3,12 @@
 Performance regression testing for AMDGPU static simulator warm cycle counts.
 
 Usage:
-    ./perf_test.py                              # Run tests against baseline.json
+    ./perf_test.py                              # Run tests against baseline.json (all corpora)
+    ./perf_test.py --corpus basic               # Run only the Basic corpus
+    ./perf_test.py --corpus mlkernelcorpus      # Run only the MLKernelCorpus
     ./perf_test.py --report                     # Write PERF_REPORT.md: Off vs On+tuned per kernel
     ./perf_test.py --sched-only                 # Run with --amdgpu-static-sim-measure-sched=1 against sched_baseline.json
-    ./perf_test.py --migration-target           # Use note.txt warm cycles as baseline
+    ./perf_test.py --migration-target           # Use note.txt warm cycles as baseline (basic only)
     ./perf_test.py --sched-only --migration-target  # Use Sched Perf entries from note.txt
     ./perf_test.py --update                     # Update both baseline.json and sched_baseline.json
     ./perf_test.py --update-on-pass             # Update both baselines only if all tests pass
@@ -61,6 +63,21 @@ SCRIPT_DIR = Path(__file__).parent.resolve()
 BASELINE_FILE = SCRIPT_DIR / "baseline.json"
 SCHED_BASELINE_FILE = SCRIPT_DIR / "sched_baseline.json"
 REPORT_FILE = SCRIPT_DIR / "PERF_REPORT.md"
+SPILLS_FILE = SCRIPT_DIR / "spills.json"
+
+CORPUS_BASIC = "basic"
+CORPUS_MLKERNELCORPUS = "mlkernelcorpus"
+ALL_CORPORA = [CORPUS_BASIC, CORPUS_MLKERNELCORPUS]
+
+CORPUS_DIRS = {
+    CORPUS_BASIC: SCRIPT_DIR / "Basic" / "MI450",
+    CORPUS_MLKERNELCORPUS: SCRIPT_DIR / "MLKernelCorpus" / "MI450",
+}
+
+CORPUS_EXTENSIONS = {
+    CORPUS_BASIC: "*.ll",
+    CORPUS_MLKERNELCORPUS: "*.llir",
+}
 
 FULL_CORPUS_DIR = SCRIPT_DIR / "MLKernelCorpus" / "MI450" / "kernels"
 BASELINE_FULL_FILE = SCRIPT_DIR / "baseline_full.json"
@@ -321,14 +338,14 @@ def load_baseline(sched_only: bool = False, full: bool = False, scoring: bool = 
 
 
 def load_migration_targets() -> Dict[str, int]:
-    """Load migration targets from note.txt files in test directories."""
+    """Load migration targets from note.txt files in Basic corpus directories."""
     targets = {}
-    mi450_dir = SCRIPT_DIR / "MI450"
-    if not mi450_dir.exists():
+    basic_dir = CORPUS_DIRS[CORPUS_BASIC]
+    if not basic_dir.exists():
         return targets
 
-    for ll_file in mi450_dir.rglob("*.ll"):
-        test_name = get_test_name(ll_file)
+    for ll_file in basic_dir.rglob("*.ll"):
+        test_name = get_test_name(CORPUS_BASIC, ll_file)
         note_file = ll_file.parent / "note.txt"
         if note_file.exists():
             try:
@@ -342,14 +359,14 @@ def load_migration_targets() -> Dict[str, int]:
 
 
 def load_sched_perf_targets() -> Dict[str, int]:
-    """Load Sched Perf targets from note.txt files in test directories."""
+    """Load Sched Perf targets from note.txt files in Basic corpus directories."""
     targets = {}
-    mi450_dir = SCRIPT_DIR / "MI450"
-    if not mi450_dir.exists():
+    basic_dir = CORPUS_DIRS[CORPUS_BASIC]
+    if not basic_dir.exists():
         return targets
 
-    for ll_file in mi450_dir.rglob("*.ll"):
-        test_name = get_test_name(ll_file)
+    for ll_file in basic_dir.rglob("*.ll"):
+        test_name = get_test_name(CORPUS_BASIC, ll_file)
         note_file = ll_file.parent / "note.txt"
         if note_file.exists():
             try:
@@ -382,7 +399,7 @@ def run_tests(verbose: bool = False, migration_target: bool = False, sched_only:
         baseline = load_baseline(sched_only=sched_only, full=full, scoring=scoring)
     ll_files = find_test_files(full=full)
 
-    if not ll_files:
+    if not test_files:
         print("No test files found!")
         return []
 
@@ -588,19 +605,21 @@ def generate_report(verbose: bool = False, user_flags: Optional[List[str]] = Non
         g = math.exp(sum(math.log(r) for r in ratios) / len(ratios))
         return (g - 1.0) * 100.0
 
-    def median_pct(ratios):
-        if not ratios:
-            return None
-        s = sorted(ratios)
-        n = len(s)
-        m = s[n // 2] if n % 2 else (s[n // 2 - 1] + s[n // 2]) / 2
-        return (m - 1.0) * 100.0
+
+def _write_report(report_file: Path, corpus_name: str, on_config: Config,
+                  rows_by_source: "OrderedDict[str, list]", on_ratios: List[float],
+                  llc_ver: str, cmd_suffix: str) -> None:
+    """Write a single corpus perf report."""
+    on_key = on_config.key
+    on_label = on_config.label
 
     lines = []
     lines.append("# AMDGPU CoExec Scheduler Perf Report")
     if full:
         lines.append("")
         lines.append("Full MLKernelCorpus (397 kernels).")
+    lines.append("")
+    lines.append(f"Corpus: {corpus_name}.")
     lines.append("")
     lines.append("Warm cycle counts of the innermost hot loop for each corpus kernel, "
                  "measured by the AMDGPU static simulator, comparing the CoExec scheduler "
@@ -671,6 +690,9 @@ def generate_report(verbose: bool = False, user_flags: Optional[List[str]] = Non
 
 def main():
     parser = argparse.ArgumentParser(description="Run performance regression tests")
+    parser.add_argument("--corpus", choices=[CORPUS_BASIC, CORPUS_MLKERNELCORPUS],
+                        default=None,
+                        help="Run only the specified corpus (default: all corpora)")
     parser.add_argument("--update", action="store_true",
                         help="Update baseline with current results")
     parser.add_argument("--update-on-pass", action="store_true",
