@@ -27,7 +27,7 @@ class MachineLoopInfo;
 // classifyFlavor is declared in AMDGPUCoExecInfo.h but defined in cpp
 namespace AMDGPU {
 namespace DefaultBufferSizes {
-constexpr unsigned DS = 16;
+constexpr unsigned DS = 24;
 } // namespace DefaultBufferSizes
 
 enum class CarriedLatency : uint8_t { Off, Fence, All };
@@ -455,7 +455,16 @@ private:
 struct CoExecScoreWeights {
   double BiasPhysReg = 1e15;
   double RegExcess = 1e14;
-  double Stall = 1e13;
+  // Individual stall source weights (split from the former single Stall weight)
+  double StallReady = 1e13;
+  double StallStructural = 1e13;
+  double StallLatency = 1e13;
+  double StallCarried = 1e13;
+  double StallBuffer = 1e13;
+  double StallFence = 1e13;
+  double StallRAWVdst = 1e13;
+  double StallWARVdst = 1e13;
+  double StallDSLatency = 1e13;
   double MissedSlots = 1e12;
   double MemoryPipeline = 1e11;
   double CoexecSlotAvoid = 1e10;
@@ -564,6 +573,7 @@ protected:
     unsigned Fence = 0;
     unsigned RAWVdst = 0;
     unsigned WARVdst = 0;
+    unsigned DSLatency = 0;
     unsigned Effective = 0;
   };
 
@@ -752,6 +762,20 @@ public:
   /// Compute the stall score for a single candidate. Returns the negative
   /// of the effective stall cost (lower stalls = higher score).
   double scoreEffectiveStall(SUnit *SU, SchedBoundary &Zone);
+
+  /// Per-source stall scores for the weighted scoring path.
+  struct StallScores {
+    double Ready = 0.0;
+    double Structural = 0.0;
+    double Latency = 0.0;
+    double Carried = 0.0;
+    double Buffer = 0.0;
+    double Fence = 0.0;
+    double RAWVdst = 0.0;
+    double WARVdst = 0.0;
+    double DSLatency = 0.0;
+  };
+  StallScores scoreStalls(SUnit *SU, SchedBoundary &Zone);
 
   /// Returns 1.0 if the instruction is a memory pipeline instruction (DMA or
   /// Fence) and has no stalls, 0.0 otherwise.

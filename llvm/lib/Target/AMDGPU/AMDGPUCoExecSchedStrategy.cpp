@@ -453,9 +453,33 @@ static cl::opt<double> WBiasPhysReg(
 static cl::opt<double> WRegExcess(
     "amdgpu-coexec-w-reg-excess", cl::Hidden, cl::init(1e14),
     cl::desc("Scoring weight for RegExcess pressure heuristic."));
-static cl::opt<double> WStall(
-    "amdgpu-coexec-w-stall", cl::Hidden, cl::init(1e13),
-    cl::desc("Scoring weight for effective stall heuristic."));
+static cl::opt<double> WStallReady(
+    "amdgpu-coexec-w-stall-ready", cl::Hidden, cl::init(1e13),
+    cl::desc("Scoring weight for ready-cycle stall."));
+static cl::opt<double> WStallStructural(
+    "amdgpu-coexec-w-stall-structural", cl::Hidden, cl::init(1e13),
+    cl::desc("Scoring weight for structural stall."));
+static cl::opt<double> WStallLatency(
+    "amdgpu-coexec-w-stall-latency", cl::Hidden, cl::init(1e13),
+    cl::desc("Scoring weight for latency stall."));
+static cl::opt<double> WStallCarried(
+    "amdgpu-coexec-w-stall-carried", cl::Hidden, cl::init(1e13),
+    cl::desc("Scoring weight for carried-latency stall."));
+static cl::opt<double> WStallBuffer(
+    "amdgpu-coexec-w-stall-buffer", cl::Hidden, cl::init(1e13),
+    cl::desc("Scoring weight for buffer-full stall."));
+static cl::opt<double> WStallFence(
+    "amdgpu-coexec-w-stall-fence", cl::Hidden, cl::init(1e13),
+    cl::desc("Scoring weight for fence stall."));
+static cl::opt<double> WStallRAWVdst(
+    "amdgpu-coexec-w-stall-raw-vdst", cl::Hidden, cl::init(1e13),
+    cl::desc("Scoring weight for RAW vdst stall."));
+static cl::opt<double> WStallWARVdst(
+    "amdgpu-coexec-w-stall-war-vdst", cl::Hidden, cl::init(1e13),
+    cl::desc("Scoring weight for WAR vdst stall."));
+static cl::opt<double> WStallDSLatency(
+    "amdgpu-coexec-w-stall-ds-latency", cl::Hidden, cl::init(1e13),
+    cl::desc("Scoring weight for DS load latency stall."));
 static cl::opt<double> WMissedSlots(
     "amdgpu-coexec-w-missed-slots", cl::Hidden, cl::init(1e12),
     cl::desc("Scoring weight for missed co-exec slots."));
@@ -2447,6 +2471,25 @@ unsigned CandidateHeuristics::getStallCosts(SUnit *SU, SchedBoundary &Zone,
     return MaxStall;
   };
 
+  auto getDSLatencyStalls = [this, &CurrCycle](SUnit *SU) -> unsigned {
+    unsigned MaxStall = 0;
+    for (const SDep &Pred : SU->Preds) {
+      if (Pred.getKind() != SDep::Data)
+        continue;
+      SUnit *PredSU = Pred.getSUnit();
+      MachineInstr *PredMI = PredSU->getInstr();
+      if (!PredMI)
+        continue;
+      InstructionFlavor PredFlavor = classifyFlavor(*PredMI, *SII);
+      if (PredFlavor != InstructionFlavor::DS || !PredMI->mayLoad())
+        continue;
+      unsigned ReadyCycle = PredSU->TopReadyCycle + Pred.getLatency();
+      if (ReadyCycle > CurrCycle)
+        MaxStall = std::max(MaxStall, ReadyCycle - CurrCycle);
+    }
+    return MaxStall;
+  };
+
   unsigned ReadyCycle = Zone.isTop() ? SU->TopReadyCycle : SU->BotReadyCycle;
   Costs.Ready = ReadyCycle > CurrCycle ? ReadyCycle - CurrCycle : 0;
   Costs.Structural = getStructuralStallCycles(Zone, SU);
@@ -2458,9 +2501,11 @@ unsigned CandidateHeuristics::getStallCosts(SUnit *SU, SchedBoundary &Zone,
   Costs.Fence = getFenceStalls(SU);
   Costs.RAWVdst = getVALUToMemStalls(SU);
   Costs.WARVdst = getVALUToMemWARStalls(SU);
+  Costs.DSLatency = getDSLatencyStalls(SU);
   Costs.Effective = std::max({Costs.Ready, Costs.Structural, Costs.Latency,
                               Costs.Carried, Costs.Buffer, Costs.Fence,
-                              Costs.RAWVdst, Costs.WARVdst});
+                              Costs.RAWVdst, Costs.WARVdst,
+                              Costs.DSLatency});
   return Costs.Effective;
 }
 
@@ -3192,7 +3237,15 @@ static void loadSchedConfig() {
   // Scoring weights
   applyConfigValue(WBiasPhysReg, Cfg.WBiasPhysReg);
   applyConfigValue(WRegExcess, Cfg.WRegExcess);
-  applyConfigValue(WStall, Cfg.WStall);
+  applyConfigValue(WStallReady, Cfg.WStallReady);
+  applyConfigValue(WStallStructural, Cfg.WStallStructural);
+  applyConfigValue(WStallLatency, Cfg.WStallLatency);
+  applyConfigValue(WStallCarried, Cfg.WStallCarried);
+  applyConfigValue(WStallBuffer, Cfg.WStallBuffer);
+  applyConfigValue(WStallFence, Cfg.WStallFence);
+  applyConfigValue(WStallRAWVdst, Cfg.WStallRAWVdst);
+  applyConfigValue(WStallWARVdst, Cfg.WStallWARVdst);
+  applyConfigValue(WStallDSLatency, Cfg.WStallDSLatency);
   applyConfigValue(WMissedSlots, Cfg.WMissedSlots);
   applyConfigValue(WMemoryPipeline, Cfg.WMemoryPipeline);
   applyConfigValue(WCoexecSlotAvoid, Cfg.WCoexecSlotAvoid);
@@ -3238,7 +3291,15 @@ AMDGPUCoExecSchedStrategy::AMDGPUCoExecSchedStrategy(
   UseScoring = CoexecUseScoring;
   Weights.BiasPhysReg = WBiasPhysReg;
   Weights.RegExcess = WRegExcess;
-  Weights.Stall = WStall;
+  Weights.StallReady = WStallReady;
+  Weights.StallStructural = WStallStructural;
+  Weights.StallLatency = WStallLatency;
+  Weights.StallCarried = WStallCarried;
+  Weights.StallBuffer = WStallBuffer;
+  Weights.StallFence = WStallFence;
+  Weights.StallRAWVdst = WStallRAWVdst;
+  Weights.StallWARVdst = WStallWARVdst;
+  Weights.StallDSLatency = WStallDSLatency;
   Weights.MissedSlots = WMissedSlots;
   Weights.MemoryPipeline = WMemoryPipeline;
   Weights.CoexecSlotAvoid = WCoexecSlotAvoid;
@@ -3559,6 +3620,23 @@ double CandidateHeuristics::scoreEffectiveStall(SUnit *SU,
   return -static_cast<double>(Costs.Effective);
 }
 
+CandidateHeuristics::StallScores
+CandidateHeuristics::scoreStalls(SUnit *SU, SchedBoundary &Zone) {
+  StallCosts Costs;
+  getStallCosts(SU, Zone, Costs);
+  StallScores S;
+  S.Ready = -static_cast<double>(Costs.Ready);
+  S.Structural = -static_cast<double>(Costs.Structural);
+  S.Latency = -static_cast<double>(Costs.Latency);
+  S.Carried = -static_cast<double>(Costs.Carried);
+  S.Buffer = -static_cast<double>(Costs.Buffer);
+  S.Fence = -static_cast<double>(Costs.Fence);
+  S.RAWVdst = -static_cast<double>(Costs.RAWVdst);
+  S.WARVdst = -static_cast<double>(Costs.WARVdst);
+  S.DSLatency = -static_cast<double>(Costs.DSLatency);
+  return S;
+}
+
 double CandidateHeuristics::scoreMemoryPipeline(SUnit *SU,
                                                 SchedBoundary &Zone) {
   InstructionFlavor Flavor = classifyFlavor(*SU->getInstr(), *SII);
@@ -3804,9 +3882,17 @@ bool AMDGPUCoExecSchedStrategy::tryCandidateCoexecScore(
     }
 
     if (SameBoundary) {
-      // Stall — negative cost = fewer stalls = higher score
-      double StallScore = Heurs.scoreEffectiveStall(C.SU, *Zone);
-      Score.add(W.Stall, StallScore);
+      // Per-source stall scores — each stall source gets its own weight
+      auto Stalls = Heurs.scoreStalls(C.SU, *Zone);
+      Score.add(W.StallReady, Stalls.Ready);
+      Score.add(W.StallStructural, Stalls.Structural);
+      Score.add(W.StallLatency, Stalls.Latency);
+      Score.add(W.StallCarried, Stalls.Carried);
+      Score.add(W.StallBuffer, Stalls.Buffer);
+      Score.add(W.StallFence, Stalls.Fence);
+      Score.add(W.StallRAWVdst, Stalls.RAWVdst);
+      Score.add(W.StallWARVdst, Stalls.WARVdst);
+      Score.add(W.StallDSLatency, Stalls.DSLatency);
 
       // Missed slots (broken out so it has its own weight)
       unsigned MissedSlots = Heurs.getMissedSlotCost(C.SU, *Zone);

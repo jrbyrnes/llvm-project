@@ -11400,7 +11400,7 @@ unsigned SIInstrInfo::getInstrLatency(const MachineInstr &MI) const {
   if (SchedModel.hasInstrSchedModel()) {
     unsigned Latency = SchedModel.computeInstrLatency(&MI);
     if (isDS(MI)) {
-      Latency *= getDSLatencyMultiplier(*MI.getMF());
+      Latency *= 3.75;//getDSLatencyMultiplier(*MI.getMF());
     }
     return Latency;
   }

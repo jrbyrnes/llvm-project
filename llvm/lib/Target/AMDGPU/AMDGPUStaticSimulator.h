@@ -68,9 +68,9 @@ namespace DefaultLatency {
 constexpr unsigned VALU = 5;
 constexpr unsigned SALU = 2;
 constexpr unsigned TRANS = 8;    // Transcendental / WMMA
-constexpr unsigned DS_READ = 50; // LDS load
-constexpr unsigned DS_WRITE = 8; // LDS store
-constexpr unsigned VMEM = 500;   // Global memory (conservative)
+constexpr unsigned DS_READ = 75; // LDS load
+constexpr unsigned DS_WRITE = 5; // LDS store
+constexpr unsigned VMEM = 800;   // Global memory (conservative)
 constexpr unsigned SMEM = 20;    // Scalar memory
 constexpr unsigned BARRIER = 32; // s_barrier
 constexpr unsigned WAIT_XCNT = 65; // s_wait_xcnt (VMEM)
@@ -486,7 +486,7 @@ struct PendingMemOp {
 };
 
 namespace MemLimits {
-constexpr unsigned MaxDSInFlight = 16;
+constexpr unsigned MaxDSInFlight = 24;
 constexpr unsigned MaxVMEMInFlight = 16;
 constexpr unsigned MaxSMEMInFlight = 10;
 constexpr unsigned MaxTDMInFlight = 4;

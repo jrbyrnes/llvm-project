@@ -46,7 +46,16 @@ import numpy as np
 WEIGHT_NAMES = [
     "WBiasPhysReg",
     "WRegExcess",
-    "WStall",
+    # Individual stall source weights (split from the former single WStall)
+    "WStallReady",
+    "WStallStructural",
+    "WStallLatency",
+    "WStallCarried",
+    "WStallBuffer",
+    "WStallFence",
+    "WStallRAWVdst",
+    "WStallWARVdst",
+    "WStallDSLatency",
     "WMissedSlots",
     "WMemoryPipeline",
     "WCoexecSlotAvoid",
@@ -68,7 +77,9 @@ WEIGHT_NAMES = [
 ]
 
 DEFAULT_WEIGHTS = [
-    1e15, 1e14, 1e13, 1e12, 1e11, 1e10, 1e9,
+    1e15, 1e14,
+    1e13, 1e13, 1e13, 1e13, 1e13, 1e13, 1e13, 1e13, 1e13,  # 9 stall sources
+    1e12, 1e11, 1e10, 1e9,
     1e8, 5e7, 2.5e7, 1.25e7,
     1e6, 5e5, 1e5, 5e4, 1e4,
     1e3, 1e2, 1e1, 1e0, 1e-1,
