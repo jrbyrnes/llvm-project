@@ -435,6 +435,17 @@ private:
 // Candidate Heuristics
 //===----------------------------------------------------------------------===//
 
+/// Controls whether VGPRs in live interval gaps are counted
+/// as register pressure (accounts for the later redefinitions).
+enum class PinMode {
+  /// Not counted, i.e. instant register pressure.
+  Off,
+  /// Gapped vregs are counted as live.
+  On,
+  /// Extra RP when counting gapped vregs.
+  ExtraMargin
+};
+
 /// CandidateHeuristics contains state and implementations to facilitate making
 /// per instruction scheduling decisions; it contains methods used in
 /// tryCandidate to decide which instruction to schedule next.
@@ -497,12 +508,11 @@ protected:
   void recordLoopTopConsumption(SUnit *SU);
 
   /// Pinned-pressure model:
-  /// A gapped vreg is a live-in VGPR whose value dies inside the region
-  /// and is redefined later in it (typically a loop-carried tile).
-  /// The gap in its live interval is normally free for instant RP.
-  /// Setting PinPercent other than zero results in counting the vreg's
-  /// width as live in its gaps (see GCNGapTracker).
-  unsigned PinPercent = 0;
+  /// A gapped vreg is a VGPR whose value dies inside the region and is
+  /// redefined later in it (typically a loop-carried tile). The gap in its
+  /// live interval is free for instant RP. Pin other than Off counts the
+  /// vreg's width as live in its gaps.
+  PinMode Pin = PinMode::Off;
   GCNGapTracker Gaps;
 
   // Treat structural, latency, buffer-full, carried-latency, and fence stalls
@@ -606,7 +616,7 @@ public:
                   const MachineLoopInfo *MLI = nullptr);
 
   /// Set up the pinned-pressure model for the region.
-  void initPinnedPressure(unsigned Percent);
+  void initPinnedPressure(PinMode Mode);
   /// \returns number of pinned VGPRs if \p SU is scheduled next.
   unsigned getPinnedVGPRs(const SUnit *SU) const;
 

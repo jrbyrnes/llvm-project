@@ -47,7 +47,8 @@ enum class GCNSchedStageID : unsigned {
   ILPInitialSchedule = 5,
   MemoryClauseInitialSchedule = 6,
   LiveIntervalRPReschedule = 7,
-  LiveIntervalRPFallback = 8
+  LiveIntervalRPRetry = 8,
+  LiveIntervalRPFinalTry = 9
 };
 
 #ifndef NDEBUG
@@ -297,7 +298,7 @@ class GCNScheduleDAGMILive final : public ScheduleDAGMILive {
   friend class ILPInitialScheduleStage;
   friend class LiveIntervalRPStageBase;
   friend class LiveIntervalRPStage;
-  friend class LiveIntervalRPFallbackStage;
+  friend class LiveIntervalRPRetryStage;
   friend class RegionPressureMap;
 
   const GCNSubtarget &ST;
@@ -662,11 +663,11 @@ protected:
       : GCNSchedStage(StageID, DAG) {}
 
   /// \returns true if the region should be rescheduled.
-  virtual bool shouldRetry(unsigned InstantRP, unsigned LIRP) = 0;
+  virtual bool shouldReschedule(unsigned InstantRP, unsigned LIRP) = 0;
 
   /// Set up the scheduler for rescheduling the region.
-  virtual void setUpRetry() {}
-  virtual void restoreAfterRetry() {}
+  virtual void setUpReschedule() {}
+  virtual void restoreAfterReschedule() {}
 
 private:
   unsigned LIRPBefore = 0;
@@ -686,9 +687,9 @@ public:
       : LiveIntervalRPStageBase(StageID, DAG) {}
 
 protected:
-  bool shouldRetry(unsigned InstantRP, unsigned LIRP) override;
-  void setUpRetry() override;
-  void restoreAfterRetry() override;
+  bool shouldReschedule(unsigned InstantRP, unsigned LIRP) override;
+  void setUpReschedule() override;
+  void restoreAfterReschedule() override;
 
 private:
   unsigned SavedVGPRThresholdPercent = 0;
@@ -698,16 +699,15 @@ private:
 };
 
 // Reschedules the regions whose LIRP is still above the VGPR excess limit.
-class LiveIntervalRPFallbackStage : public LiveIntervalRPStageBase {
+class LiveIntervalRPRetryStage : public LiveIntervalRPStageBase {
 public:
   bool initGCNSchedStage() override;
 
-  LiveIntervalRPFallbackStage(GCNSchedStageID StageID,
-                              GCNScheduleDAGMILive &DAG)
+  LiveIntervalRPRetryStage(GCNSchedStageID StageID, GCNScheduleDAGMILive &DAG)
       : LiveIntervalRPStageBase(StageID, DAG) {}
 
 protected:
-  bool shouldRetry(unsigned InstantRP, unsigned LIRP) override;
+  bool shouldReschedule(unsigned InstantRP, unsigned LIRP) override;
 };
 
 class GCNPostScheduleDAGMILive final : public ScheduleDAGMI {
