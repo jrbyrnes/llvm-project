@@ -4154,6 +4154,18 @@ SIRegisterInfo::getEquivalentSGPRClass(const TargetRegisterClass *VRC) const {
 }
 
 const TargetRegisterClass *
+SIRegisterInfo::getSubRegisterClass(const TargetRegisterClass *RC,
+                                    unsigned SubIdx) const {
+  const TargetRegisterClass *SubRC =
+      AMDGPUGenRegisterInfo::getSubRegisterClass(RC, SubIdx);
+  // VGPR_32_Align2 exists to constrain operands that require an even
+  // VGPR. A sub-register of an aligned tuple does not need to stay even.
+  if (SubRC == &AMDGPU::VGPR_32_Align2RegClass)
+    return &AMDGPU::VGPR_32RegClass;
+  return SubRC;
+}
+
+const TargetRegisterClass *
 SIRegisterInfo::getCompatibleSubRegClass(const TargetRegisterClass *SuperRC,
                                          const TargetRegisterClass *SubRC,
                                          unsigned SubIdx) const {
