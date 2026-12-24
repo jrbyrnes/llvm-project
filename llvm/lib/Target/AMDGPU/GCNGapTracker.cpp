@@ -109,3 +109,33 @@ unsigned GCNGapTracker::getGapVGPRsAfter(const MachineInstr &MI) const {
         Result -= Widths.lookup(Reg);
   return Result;
 }
+
+void GCNGapAdjustedRPTracker::setGapPercent(
+    unsigned Percent, MachineBasicBlock::const_iterator Begin,
+    MachineBasicBlock::const_iterator End) {
+  GapPercent = Percent;
+  Gaps.clear();
+  if (GapPercent)
+    Gaps.reset(Begin, End, LIS);
+}
+
+GCNRegPressure GCNGapAdjustedRPTracker::getPressure() const {
+  GCNRegPressure Pressure = GCNManualDownwardRPTracker::getPressure();
+  Pressure.addVGPRs(Gaps.getGapVGPRs() * GapPercent / 100);
+  return Pressure;
+}
+
+GCNRegPressure
+GCNGapAdjustedRPTracker::bumpDownwardPressure(const MachineInstr *MI,
+                                              const SIRegisterInfo *TRI) const {
+  GCNRegPressure Pressure =
+      GCNManualDownwardRPTracker::bumpDownwardPressure(MI, TRI);
+  Pressure.addVGPRs(Gaps.getGapVGPRsAfter(*MI) * GapPercent / 100);
+  return Pressure;
+}
+
+void GCNGapAdjustedRPTracker::advance(const MachineInstr &MI) {
+  GCNManualDownwardRPTracker::advance(MI);
+  if (GapPercent)
+    Gaps.schedule(MI);
+}

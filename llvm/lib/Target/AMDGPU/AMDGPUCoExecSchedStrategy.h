@@ -15,7 +15,6 @@
 #define LLVM_LIB_TARGET_AMDGPU_AMDGPUCOEXECSCHEDSTRATEGY_H
 
 #include "AMDGPUCoExecInfo.h"
-#include "GCNGapTracker.h"
 #include "GCNSchedStrategy.h"
 #include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/DenseSet.h"
@@ -502,17 +501,6 @@ struct CandidateScore {
 // Candidate Heuristics
 //===----------------------------------------------------------------------===//
 
-/// Controls whether VGPRs in live interval gaps are counted
-/// as register pressure (accounts for the later redefinitions).
-enum class PinMode {
-  /// Not counted, i.e. instant register pressure.
-  Off,
-  /// Gapped vregs are counted as live.
-  On,
-  /// Extra RP when counting gapped vregs.
-  ExtraMargin
-};
-
 /// CandidateHeuristics contains state and implementations to facilitate making
 /// per instruction scheduling decisions; it contains methods used in
 /// tryCandidate to decide which instruction to schedule next.
@@ -573,14 +561,6 @@ protected:
   /// Record consumption of DSRead along the backedge for wait count
   /// reduction as we schedule instructions.
   void recordLoopTopConsumption(SUnit *SU);
-
-  /// Pinned-pressure model:
-  /// A gapped vreg is a VGPR whose value dies inside the region and is
-  /// redefined later in it (typically a loop-carried tile). The gap in its
-  /// live interval is free for instant RP. Pin other than Off counts the
-  /// vreg's width as live in its gaps.
-  PinMode Pin = PinMode::Off;
-  GCNGapTracker Gaps;
 
   // Treat structural, latency, buffer-full, carried-latency, and fence stalls
   // as a single scheduling cost for the current cycle.
@@ -682,11 +662,6 @@ public:
   void initialize(ScheduleDAGMI *DAG, const TargetSchedModel *SchedModel,
                   const TargetRegisterInfo *TRI,
                   const MachineLoopInfo *MLI = nullptr);
-
-  /// Set up the pinned-pressure model for the region.
-  void initPinnedPressure(PinMode Mode);
-  /// \returns number of pinned VGPRs if \p SU is scheduled next.
-  unsigned getPinnedVGPRs(const SUnit *SU) const;
 
   /// Given a \p Flavor , find the corresponding HardwareUnit. \returns the
   /// mapped HardwareUnit.
@@ -879,9 +854,9 @@ protected:
                          const RegPressureTracker &RPTracker,
                          SchedCandidate &Cand, bool &PickedPending,
                          bool IsBottomUp);
-  /// Count the VGPRs in live-interval gaps (pinned pressure) towards the VGPR
-  /// excess of \p Cand.
-  void addPinnedPressure(SchedCandidate &Cand);
+  /// \returns the percent of the VGPRs in live interval gaps of the region to
+  /// count as live.
+  unsigned computeGapPercent() const;
 
 public:
   AMDGPUCoExecSchedStrategy(const MachineSchedContext *C);
