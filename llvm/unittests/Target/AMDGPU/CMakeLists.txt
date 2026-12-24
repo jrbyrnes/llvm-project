@@ -29,6 +29,7 @@ add_llvm_target_unittest(AMDGPUTests
   CSETest.cpp
   DwarfRegMappings.cpp
   ExecMayBeModifiedBeforeAnyUse.cpp
+  GCNGapTrackerTest.cpp
   GCNRegPressureTest.cpp
   InstSizes.cpp
   LiveRegUnits.cpp
