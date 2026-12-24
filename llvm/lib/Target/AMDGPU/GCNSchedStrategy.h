@@ -13,6 +13,7 @@
 #ifndef LLVM_LIB_TARGET_AMDGPU_GCNSCHEDSTRATEGY_H
 #define LLVM_LIB_TARGET_AMDGPU_GCNSCHEDSTRATEGY_H
 
+#include "GCNGapTracker.h"
 #include "GCNRegPressure.h"
 #include "GCNRematStrategy.h"
 #include "LIRP.h"
@@ -46,9 +47,7 @@ enum class GCNSchedStageID : unsigned {
   PreRARematerialize = 4,
   ILPInitialSchedule = 5,
   MemoryClauseInitialSchedule = 6,
-  LiveIntervalRPReschedule = 7,
-  LiveIntervalRPRetry = 8,
-  LiveIntervalRPFinalTry = 9
+  LiveIntervalRPReschedule = 7
 };
 
 #ifndef NDEBUG
@@ -91,7 +90,7 @@ protected:
   void getRegisterPressures(bool AtTop, const RegPressureTracker &RPTracker,
                             SUnit *SU, std::vector<unsigned> &Pressure,
                             std::vector<unsigned> &MaxPressure,
-                            const GCNDownwardRPTrackerBase &DownwardTracker,
+                            const GCNGapAdjustedRPTracker &DownwardTracker,
                             const GCNUpwardRPTracker &UpwardTracker,
                             ScheduleDAGMI *DAG, const SIRegisterInfo *SRI);
   std::vector<unsigned> Pressure;
@@ -109,7 +108,7 @@ protected:
   SmallVectorImpl<GCNSchedStageID>::iterator CurrentStage = nullptr;
 
   // GCN RP Tracker for top-down scheduling
-  mutable GCNManualDownwardRPTracker DownwardTracker;
+  mutable GCNGapAdjustedRPTracker DownwardTracker;
 
   // GCN RP Tracker for botttom-up scheduling
   mutable GCNUpwardRPTracker UpwardTracker;
@@ -296,9 +295,7 @@ class GCNScheduleDAGMILive final : public ScheduleDAGMILive {
   friend class ClusteredLowOccStage;
   friend class PreRARematStage;
   friend class ILPInitialScheduleStage;
-  friend class LiveIntervalRPStageBase;
   friend class LiveIntervalRPStage;
-  friend class LiveIntervalRPRetryStage;
   friend class RegionPressureMap;
 
   const GCNSubtarget &ST;
@@ -653,61 +650,32 @@ public:
       : GCNSchedStage(StageID, DAG) {}
 };
 
-class LiveIntervalRPStageBase : public GCNSchedStage {
+// Live interval register pressure stage:
+// estimates register pressure accounting for live interval interference,
+// optionally reschedules the region with tighter register bounds.
+class LiveIntervalRPStage : public GCNSchedStage {
 public:
+  bool initGCNSchedStage() override;
   bool initGCNRegion() override;
   bool finalizeGCNRegion() override;
 
-protected:
-  LiveIntervalRPStageBase(GCNSchedStageID StageID, GCNScheduleDAGMILive &DAG)
+  LiveIntervalRPStage(GCNSchedStageID StageID, GCNScheduleDAGMILive &DAG)
       : GCNSchedStage(StageID, DAG) {}
-
-  /// \returns true if the region should be rescheduled.
-  virtual bool shouldReschedule(unsigned InstantRP, unsigned LIRP) = 0;
-
-  /// Set up the scheduler for rescheduling the region.
-  virtual void setUpReschedule() {}
-  virtual void restoreAfterReschedule() {}
 
 private:
   unsigned LIRPBefore = 0;
 
-  /// \returns the LIRP of the current region.
-  unsigned computeRegionLIRP() const;
-};
-
-// Live interval register pressure stage:
-// estimates register pressure accounting for live interval interference,
-// optionally reschedules the region with tighter register bounds.
-class LiveIntervalRPStage : public LiveIntervalRPStageBase {
-public:
-  bool initGCNSchedStage() override;
-
-  LiveIntervalRPStage(GCNSchedStageID StageID, GCNScheduleDAGMILive &DAG)
-      : LiveIntervalRPStageBase(StageID, DAG) {}
-
-protected:
-  bool shouldReschedule(unsigned InstantRP, unsigned LIRP) override;
-  void setUpReschedule() override;
-  void restoreAfterReschedule() override;
-
-private:
   unsigned SavedVGPRThresholdPercent = 0;
   unsigned SavedVGPRExcessLimit = 0;
   unsigned SavedVGPRCriticalLimit = 0;
   unsigned SavedUnifiedVGPRCriticalLimit = 0;
-};
 
-// Reschedules the regions whose LIRP is still above the VGPR excess limit.
-class LiveIntervalRPRetryStage : public LiveIntervalRPStageBase {
-public:
-  bool initGCNSchedStage() override;
+  unsigned computeRegionLIRP() const;
 
-  LiveIntervalRPRetryStage(GCNSchedStageID StageID, GCNScheduleDAGMILive &DAG)
-      : LiveIntervalRPStageBase(StageID, DAG) {}
+  bool shouldReschedule(unsigned InstantRP, unsigned LIRP) const;
 
-protected:
-  bool shouldReschedule(unsigned InstantRP, unsigned LIRP) override;
+  void lowerVGPRThreshold();
+  void restoreAfterReschedule();
 };
 
 class GCNPostScheduleDAGMILive final : public ScheduleDAGMI {

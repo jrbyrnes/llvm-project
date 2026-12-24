@@ -1181,9 +1181,6 @@ void CandidateHeuristics::updateForScheduling(SUnit *SU,
   // Mix snapshot is now stale; tryShadowMix will refresh on its next call.
   MixInfo.invalidate();
 
-  if (Pin != PinMode::Off)
-    Gaps.schedule(*SU->getInstr());
-
   // Record consumption of loop-carried DS_READs. The recorder is
   // per-first-use only and self-terminates once every loop-carried vreg
   // has a position.
@@ -1609,24 +1606,6 @@ bool CandidateHeuristics::tryLoopCarriedDSReadOrder(
                     << " < " << *TryPos << ", SU(" << Cand.SU->NodeNum
                     << ") beats SU(" << TryCand.SU->NodeNum << "))\n");
   return true;
-}
-
-void CandidateHeuristics::initPinnedPressure(PinMode Mode) {
-  Pin = Mode;
-  Gaps.clear();
-  if (Pin == PinMode::Off)
-    return;
-  Gaps.reset(DAG->begin(), DAG->end(), *DAG->getLIS());
-  LLVM_DEBUG(dbgs() << "Pinned pressure: " << Gaps.getNumGaps() << " gaps\n");
-}
-
-unsigned CandidateHeuristics::getPinnedVGPRs(const SUnit *SU) const {
-  if (Pin == PinMode::Off)
-    return 0;
-  unsigned GapVGPRs = Gaps.getGapVGPRsAfter(*SU->getInstr());
-  // Double counting gapped vreg's pressure in PinMode::ExtraMargin mode,
-  // to add more headroom for RA.
-  return Pin == PinMode::ExtraMargin ? 2 * GapVGPRs : GapVGPRs;
 }
 
 unsigned CandidateHeuristics::getCarriedLatency(SUnit *SU) {
@@ -3070,8 +3049,6 @@ AMDGPUCoExecSchedStrategy::AMDGPUCoExecSchedStrategy(
   SchedStages.push_back(GCNSchedStageID::ILPInitialSchedule);
   SchedStages.push_back(GCNSchedStageID::RewriteMFMAForm);
   SchedStages.push_back(GCNSchedStageID::LiveIntervalRPReschedule);
-  SchedStages.push_back(GCNSchedStageID::LiveIntervalRPRetry);
-  SchedStages.push_back(GCNSchedStageID::LiveIntervalRPFinalTry);
   SchedStages.push_back(GCNSchedStageID::PreRARematerialize);
   // Use more accurate GCN pressure trackers.
   UseGCNTrackers = true;
@@ -3101,14 +3078,12 @@ void AMDGPUCoExecSchedStrategy::initialize(ScheduleDAGMI *DAG) {
   GCNSchedStrategy::initialize(DAG);
   assert(Context && Context->MLI && "MachineScheduler context must supply MLI");
   Heurs.initialize(DAG, SchedModel, TRI, Context->MLI);
-  // In the LIRP retry and final try stages, count gapped VGPRs as live in
-  // their gaps.
-  PinMode Pin = PinMode::Off;
-  if (getCurrentStage() == GCNSchedStageID::LiveIntervalRPRetry)
-    Pin = PinMode::On;
-  else if (getCurrentStage() == GCNSchedStageID::LiveIntervalRPFinalTry)
-    Pin = PinMode::ExtraMargin;
-  Heurs.initPinnedPressure(Pin);
+  // In the live interval RP stage, also count the gapped VGPRs as live.
+  DownwardTracker.setGapPercent(
+      getCurrentStage() == GCNSchedStageID::LiveIntervalRPReschedule
+          ? computeGapPercent()
+          : 0,
+      DAG->begin(), DAG->end());
 
   // Replace the default hazard recognizer with our PreRA one.
   // This must happen after GCNSchedStrategy::initialize() because
@@ -3182,18 +3157,24 @@ SUnit *AMDGPUCoExecSchedStrategy::pickNode(bool &IsTopNode) {
   return SU;
 }
 
-void AMDGPUCoExecSchedStrategy::addPinnedPressure(SchedCandidate &Cand) {
-  unsigned Pinned = Heurs.getPinnedVGPRs(Cand.SU);
-  if (!Pinned || !DAG->isTrackingPressure())
-    return;
+unsigned AMDGPUCoExecSchedStrategy::computeGapPercent() const {
+  LiveIntervals &LIS = *DAG->getLIS();
+  GCNRPTracker::LiveRegSet LiveIns = getLiveRegsBefore(*DAG->begin(), LIS);
+  GCNDownwardRPTracker RPTracker(LIS);
+  RPTracker.advance(DAG->begin(), DAG->end(), &LiveIns);
+  unsigned InstantRP = RPTracker.moveMaxPressure().getArchVGPRNum();
+  unsigned GapRP =
+      computeGapAdjustedVGPRPressure(DAG->begin(), DAG->end(), LiveIns, LIS);
 
-  unsigned NewVGPRs =
-      GCNSchedStrategy::Pressure[AMDGPU::RegisterPressureSets::VGPR_32] +
-      Pinned;
-  if (NewVGPRs >= VGPRExcessLimit) {
-    Cand.RPDelta.Excess = PressureChange(AMDGPU::RegisterPressureSets::VGPR_32);
-    Cand.RPDelta.Excess.setUnitInc(NewVGPRs - VGPRExcessLimit);
-  }
+  // Instant RP assumes that the gaps are reused, gap-adjusted RP assumes that
+  // they are not, and LIRP accounts for the gaps that the register allocator
+  // can reuse.
+  unsigned LIRP = estimateGreedyVGPRPressure(
+      DAG->begin(), DAG->end(), LiveIns, LIS, DAG->MRI,
+      static_cast<const SIRegisterInfo &>(*TRI));
+  if (LIRP <= InstantRP || GapRP <= InstantRP)
+    return 0;
+  return std::min(100u, (LIRP - InstantRP) * 100 / (GapRP - InstantRP));
 }
 
 void AMDGPUCoExecSchedStrategy::pickNodeFromQueue(
@@ -3226,7 +3207,6 @@ void AMDGPUCoExecSchedStrategy::pickNodeFromQueue(
       SchedCandidate TryCand(ZonePolicy);
       initCandidate(TryCand, SU, Zone.isTop(), RPTracker, SRI, SGPRPressure,
                     VGPRPressure, AGPRPressure, IsBottomUp);
-      addPinnedPressure(TryCand);
       SchedBoundary *ZoneArg = Cand.AtTop == TryCand.AtTop ? &Zone : nullptr;
       tryCandidateCoexec(Cand, TryCand, ZoneArg);
       if (TryCand.Reason != NoCand) {
