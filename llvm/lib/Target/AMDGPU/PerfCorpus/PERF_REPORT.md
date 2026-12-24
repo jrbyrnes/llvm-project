@@ -22,27 +22,27 @@ Lower is better. The `Δ` column is relative to **Off** (negative = faster).
 
 | Kernel | Off | On+tuned | Δ |
 |---|---:|---:|---:|
-| bf16FA/bf16_fa | 1779 | 1422 | -20.1% |
+| bf16FA/bf16_fa | 1779 | 1436 | -19.3% |
 | bf16_GEMM/bf16_GEMM | 1244 | 1061 | -14.7% |
-| fp4_GEMM/fp4_GEMM | 876 | 609 | -30.5% |
+| fp4_GEMM/fp4_GEMM | 876 | 608 | -30.6% |
 | fp8fp4MOE/fp8fp4_MOE | 918 | 606 | -34.0% |
 
 ## Gluon
 
 | Kernel | Off | On+tuned | Δ |
 |---|---:|---:|---:|
-| bf16FA/bf16_fa | 2407 | 1374 | -42.9% |
+| bf16FA/bf16_fa | 2407 | 1359 | -43.5% |
 | bf16_GEMM/bf16_GEMM | 4569 | 2082 | -54.4% |
 | fo4_GEMM/fp4_GEMM | 824 | 704 | -14.6% |
-| fp8_FA/fp8_fa | 2495 | 1768 | -29.1% |
-| fp8_GEMM/fo8_GEMM | 4185 | 2694 | -35.6% |
+| fp8_FA/fp8_fa | 2495 | 1774 | -28.9% |
+| fp8_GEMM/fo8_GEMM | 4185 | 1459 | -65.1% |
 
 ### basic Summary
 
 - Kernels measured: 9
 - On+tuned vs Off: 9 faster, 0 slower, 0 unchanged
-- Geomean Δ On+tuned vs Off: -31.8%
-- Median Δ On+tuned vs Off: -30.5%
+- Geomean Δ On+tuned vs Off: -36.3%
+- Median Δ On+tuned vs Off: -30.6%
 
 # mlkernelcorpus
 
@@ -55,7 +55,7 @@ Lower is better. The `Δ` column is relative to **Off** (negative = faster).
 | oai_4_mqa_decode_e4m3_e4m3_b64_q1_k8192 | 1347 | 1183 | -12.2% |
 | oai_5_mqa_decode_e4m3_e2m1_b64_q1_k8192 | 772 | 645 | -16.5% |
 | oai_6_mqa_decode_e4m3_e4m3_b64_q1_k65536 | 1352 | 1139 | -15.8% |
-| oai_8_mqa_prefill_e4m3_e4m3_b1_q8192_k8192 | 2494 | 1780 | -28.6% |
+| oai_8_mqa_prefill_e4m3_e4m3_b1_q8192_k8192 | 2494 | 1789 | -28.3% |
 
 ## aiter
 
@@ -63,7 +63,7 @@ Lower is better. The `Δ` column is relative to **Off** (negative = faster).
 |---|---:|---:|---:|
 | deepseek-r1_attention_28 | 1088 | 909 | -16.5% |
 | deepseek-r1_attention_28_helper1 | 1224 | 1070 | -12.6% |
-| deepseek-r1_attention_28_helper2 | 1223 | 1063 | -13.1% |
+| deepseek-r1_attention_28_helper2 | 1223 | 1064 | -13.0% |
 | deepseek-r1_attention_28_helper3 | 1113 | 903 | -18.9% |
 | deepseek-r1_attention_28_helper4 | 1226 | 1062 | -13.4% |
 | deepseek-r1_attention_28_helper5 | 1227 | 1042 | -15.1% |
@@ -102,18 +102,18 @@ Lower is better. The `Δ` column is relative to **Off** (negative = faster).
 | gemma-4_31b_attention_1 | 41 | 40 | -2.4% |
 | gpt-oss_120b_attention_7 | 1567 | 1227 | -21.7% |
 | gpt-oss_120b_attention_7_helper1 | 1425 | 1225 | -14.0% |
-| gpt-oss_120b_attention_7_helper2 | 1417 | 1218 | -14.0% |
+| gpt-oss_120b_attention_7_helper2 | 1417 | 1217 | -14.1% |
 | gpt-oss_120b_attention_7_helper3 | 1466 | 1119 | -23.7% |
 | gpt-oss_120b_attention_7_helper4 | 1429 | 1219 | -14.7% |
-| gpt-oss_120b_attention_7_helper5 | 1426 | 1284 | -10.0% |
-| gpt-oss_120b_attention_8 | 49 | 45 | -8.2% |
+| gpt-oss_120b_attention_7_helper5 | 1426 | 1341 | -6.0% |
+| gpt-oss_120b_attention_8 | 49 | 46 | -6.1% |
 | gpt-oss_120b_gemm_0 | 48 | 51 | +6.2% |
 | gpt-oss_120b_gemm_1 | 2 | 2 | +0.0% |
 | gpt-oss_120b_gemm_2 | 4 | 4 | +0.0% |
 | gpt-oss_120b_normalization_4 | 8 | 9 | +12.5% |
 | gpt-oss_120b_normalization_5 | 13 | 13 | +0.0% |
 | gpt-oss_120b_rope_6 | ERR | ERR | - |
-| kimi-k2_thinking_attention_19 | 1223 | 1063 | -13.1% |
+| kimi-k2_thinking_attention_19 | 1223 | 1064 | -13.0% |
 | kimi-k2_thinking_attention_19_helper1 | 1226 | 1062 | -13.4% |
 | kimi-k2_thinking_attention_19_helper2 | 1113 | 903 | -18.9% |
 | kimi-k2_thinking_attention_19_helper3 | 1087 | 911 | -16.2% |
@@ -171,11 +171,11 @@ Lower is better. The `Δ` column is relative to **Off** (negative = faster).
 | llama4_maverick_attention_7_helper3 | 1960 | 1723 | -12.1% |
 | llama4_maverick_attention_7_helper6 | 1929 | 1668 | -13.5% |
 | llama4_maverick_attention_7_helper7 | 1812 | 1536 | -15.2% |
-| llama4_maverick_attention_8 | 6110 | 5911 | -3.3% |
+| llama4_maverick_attention_8 | 6110 | 5840 | -4.4% |
 | llama4_maverick_attention_8_helper1 | 1971 | 1735 | -12.0% |
 | llama4_maverick_attention_8_helper2 | 1966 | 1735 | -11.7% |
-| llama4_maverick_attention_8_helper3 | 5888 | 5516 | -6.3% |
-| llama4_maverick_attention_8_helper4 | 2009 | 1655 | -17.6% |
+| llama4_maverick_attention_8_helper3 | 5888 | 5520 | -6.2% |
+| llama4_maverick_attention_8_helper4 | 2009 | 1656 | -17.6% |
 | llama4_maverick_attention_8_helper5 | 1983 | 1654 | -16.6% |
 | llama4_maverick_gemm_0 | 516 | 500 | -3.1% |
 | llama4_maverick_rope_6 | ERR | ERR | - |
@@ -192,11 +192,11 @@ Lower is better. The `Δ` column is relative to **Off** (negative = faster).
 
 | Kernel | Off | On | Δ |
 |---|---:|---:|---:|
-| best_fa_decode_mxfp_e4m3_e4m3_gqa_b64_q1_k8192 | 905 | 754 | -16.7% |
-| best_fa_prefill_fp16_pipeline_gqa_seqlen_8192 | 4197 | 8395 | +100.0% |
-| best_fa_prefill_mxfp_e4m3_e4m3_gqa_b1_q8192_k8192 | 2494 | 1780 | -28.6% |
+| best_fa_decode_mxfp_e4m3_e4m3_gqa_b64_q1_k8192 | 905 | 756 | -16.5% |
+| best_fa_prefill_fp16_pipeline_gqa_seqlen_8192 | 4197 | 1402 | -66.6% |
+| best_fa_prefill_mxfp_e4m3_e4m3_gqa_b1_q8192_k8192 | 2494 | 1792 | -28.1% |
 | best_gemm_fp16_decode_m_1_n_4096_k_4096_f16_gemm_default | 4796 | 2202 | -54.1% |
-| best_gemm_fp8_8192x8192x8192_mxfp_gemm_slicemnk | 2088 | 1732 | -17.0% |
+| best_gemm_fp8_8192x8192x8192_mxfp_gemm_slicemnk | 2088 | 1681 | -19.5% |
 | best_gemm_mxfp4_8192x8192x8192_warp_pipeline | 344 | 340 | -1.2% |
 | best_layer_norm_m_4096_n_8192_tutorial | 614 | 612 | -0.3% |
 | best_reduce_m_4096_n_8192_production | 519 | 514 | -1.0% |
@@ -216,8 +216,8 @@ Lower is better. The `Δ` column is relative to **Off** (negative = faster).
 | f16_fa_gqa_pingpong_seqlen_1024_hq8_hk2 | 1396 | 1469 | +5.2% |
 | f16_fa_gqa_pingpong_seqlen_4096_hq8_hk2 | 1396 | 1469 | +5.2% |
 | f16_fa_gqa_pingpong_seqlen_8192_hq8_hk2 | 1396 | 1469 | +5.2% |
-| f16_fa_gqa_pipeline_seqlen_1024_hq8_hk2 | 4197 | 8395 | +100.0% |
-| f16_fa_gqa_pipeline_seqlen_4096_hq8_hk2 | 4197 | 8395 | +100.0% |
+| f16_fa_gqa_pipeline_seqlen_1024_hq8_hk2 | 4197 | 1402 | -66.6% |
+| f16_fa_gqa_pipeline_seqlen_4096_hq8_hk2 | 4197 | 1402 | -66.6% |
 | f16_gemm_default_m_16384_n_4096_k_8192 | 4803 | 2209 | -54.0% |
 | f16_gemm_persistent_prefetch-lds_m_16384_n_4096_k_8192 | 4 | 4 | +0.0% |
 | f16_gemm_persistent_prefetch-lds_m_1_n_4096_k_4096 | 4 | 4 | +0.0% |
@@ -227,45 +227,45 @@ Lower is better. The `Δ` column is relative to **Off** (negative = faster).
 | f16_gemm_warp-specialized_m_1_n_4096_k_4096 | 1 | 2 | +100.0% |
 | moe_small_bf16_mx4_baseline_batch_256_expts_8 | ERR | ERR | - |
 | mxfp_fa_gqa_decode_e4m3_e2m1_b64_q1_k32768_hq64_hk2 | 775 | 715 | -7.7% |
-| mxfp_fa_gqa_prefill_e4m3_e2m1_b1_q1024_k1024_hq64_hk2 | 2462 | 3401 | +38.1% |
-| mxfp_fa_gqa_prefill_e4m3_e2m1_b1_q1024_k1024_hq64_hk8 | 2462 | 3407 | +38.4% |
-| mxfp_fa_gqa_prefill_e4m3_e2m1_b1_q4096_k4096_hq64_hk2 | 2467 | 3405 | +38.0% |
-| mxfp_fa_gqa_prefill_e4m3_e2m1_b1_q4096_k4096_hq64_hk8 | 2464 | 3418 | +38.7% |
-| mxfp_fa_gqa_prefill_e4m3_e2m1_b1_q8192_k8192_hq64_hk2 | 2461 | 3402 | +38.2% |
-| mxfp_fa_gqa_prefill_e4m3_e2m1_b1_q8192_k8192_hq64_hk8 | 2461 | 3420 | +39.0% |
-| mxfp_fa_gqa_prefill_e4m3_e4m3_b1_q1024_k1024_hq64_hk2 | 2498 | 1778 | -28.8% |
-| mxfp_fa_gqa_prefill_e4m3_e4m3_b1_q1024_k1024_hq64_hk8 | 2490 | 1781 | -28.5% |
-| mxfp_fa_gqa_prefill_e4m3_e4m3_b1_q4096_k4096_hq64_hk2 | 2492 | 1779 | -28.6% |
-| mxfp_fa_gqa_prefill_e4m3_e4m3_b1_q4096_k4096_hq64_hk8 | 2491 | 1781 | -28.5% |
-| mxfp_fa_gqa_prefill_e4m3_e4m3_b1_q8192_k8192_hq64_hk8 | 2493 | 1784 | -28.4% |
-| mxfp_fa_gqa_prefill_e4m3_e5m2_b1_q1024_k1024_hq64_hk2 | 2498 | 1778 | -28.8% |
-| mxfp_fa_gqa_prefill_e4m3_e5m2_b1_q1024_k1024_hq64_hk8 | 2490 | 1781 | -28.5% |
-| mxfp_fa_gqa_prefill_e4m3_e5m2_b1_q4096_k4096_hq64_hk2 | 2492 | 1779 | -28.6% |
-| mxfp_fa_gqa_prefill_e4m3_e5m2_b1_q4096_k4096_hq64_hk8 | 2491 | 1781 | -28.5% |
-| mxfp_fa_gqa_prefill_e4m3_e5m2_b1_q8192_k8192_hq64_hk2 | 2494 | 1780 | -28.6% |
-| mxfp_fa_gqa_prefill_e4m3_e5m2_b1_q8192_k8192_hq64_hk8 | 2493 | 1784 | -28.4% |
-| mxfp_fa_mha_prefill_e4m3_e2m1_b1_q1024_k1024_hq64_hk64 | 2463 | 3405 | +38.2% |
-| mxfp_fa_mha_prefill_e4m3_e2m1_b1_q4096_k4096_hq64_hk64 | 2465 | 3410 | +38.3% |
-| mxfp_fa_mha_prefill_e4m3_e2m1_b1_q8192_k8192_hq64_hk64 | 2465 | 3414 | +38.5% |
-| mxfp_fa_mha_prefill_e4m3_e4m3_b1_q1024_k1024_hq64_hk64 | 2495 | 1781 | -28.6% |
-| mxfp_fa_mha_prefill_e4m3_e4m3_b1_q4096_k4096_hq64_hk64 | 2498 | 1778 | -28.8% |
-| mxfp_fa_mha_prefill_e4m3_e4m3_b1_q8192_k8192_hq64_hk64 | 2497 | 1781 | -28.7% |
-| mxfp_fa_mha_prefill_e4m3_e5m2_b1_q1024_k1024_hq64_hk64 | 2495 | 1781 | -28.6% |
-| mxfp_fa_mha_prefill_e4m3_e5m2_b1_q4096_k4096_hq64_hk64 | 2498 | 1778 | -28.8% |
-| mxfp_fa_mha_prefill_e4m3_e5m2_b1_q8192_k8192_hq64_hk64 | 2497 | 1781 | -28.7% |
+| mxfp_fa_gqa_prefill_e4m3_e2m1_b1_q1024_k1024_hq64_hk2 | 2462 | 1766 | -28.3% |
+| mxfp_fa_gqa_prefill_e4m3_e2m1_b1_q1024_k1024_hq64_hk8 | 2462 | 1766 | -28.3% |
+| mxfp_fa_gqa_prefill_e4m3_e2m1_b1_q4096_k4096_hq64_hk2 | 2467 | 1766 | -28.4% |
+| mxfp_fa_gqa_prefill_e4m3_e2m1_b1_q4096_k4096_hq64_hk8 | 2464 | 1772 | -28.1% |
+| mxfp_fa_gqa_prefill_e4m3_e2m1_b1_q8192_k8192_hq64_hk2 | 2461 | 1758 | -28.6% |
+| mxfp_fa_gqa_prefill_e4m3_e2m1_b1_q8192_k8192_hq64_hk8 | 2461 | 1758 | -28.6% |
+| mxfp_fa_gqa_prefill_e4m3_e4m3_b1_q1024_k1024_hq64_hk2 | 2498 | 1790 | -28.3% |
+| mxfp_fa_gqa_prefill_e4m3_e4m3_b1_q1024_k1024_hq64_hk8 | 2490 | 1788 | -28.2% |
+| mxfp_fa_gqa_prefill_e4m3_e4m3_b1_q4096_k4096_hq64_hk2 | 2492 | 1791 | -28.1% |
+| mxfp_fa_gqa_prefill_e4m3_e4m3_b1_q4096_k4096_hq64_hk8 | 2491 | 1795 | -27.9% |
+| mxfp_fa_gqa_prefill_e4m3_e4m3_b1_q8192_k8192_hq64_hk8 | 2493 | 1790 | -28.2% |
+| mxfp_fa_gqa_prefill_e4m3_e5m2_b1_q1024_k1024_hq64_hk2 | 2498 | 1790 | -28.3% |
+| mxfp_fa_gqa_prefill_e4m3_e5m2_b1_q1024_k1024_hq64_hk8 | 2490 | 1788 | -28.2% |
+| mxfp_fa_gqa_prefill_e4m3_e5m2_b1_q4096_k4096_hq64_hk2 | 2492 | 1791 | -28.1% |
+| mxfp_fa_gqa_prefill_e4m3_e5m2_b1_q4096_k4096_hq64_hk8 | 2491 | 1795 | -27.9% |
+| mxfp_fa_gqa_prefill_e4m3_e5m2_b1_q8192_k8192_hq64_hk2 | 2494 | 1792 | -28.1% |
+| mxfp_fa_gqa_prefill_e4m3_e5m2_b1_q8192_k8192_hq64_hk8 | 2493 | 1790 | -28.2% |
+| mxfp_fa_mha_prefill_e4m3_e2m1_b1_q1024_k1024_hq64_hk64 | 2463 | 1764 | -28.4% |
+| mxfp_fa_mha_prefill_e4m3_e2m1_b1_q4096_k4096_hq64_hk64 | 2465 | 1763 | -28.5% |
+| mxfp_fa_mha_prefill_e4m3_e2m1_b1_q8192_k8192_hq64_hk64 | 2465 | 1777 | -27.9% |
+| mxfp_fa_mha_prefill_e4m3_e4m3_b1_q1024_k1024_hq64_hk64 | 2495 | 1790 | -28.3% |
+| mxfp_fa_mha_prefill_e4m3_e4m3_b1_q4096_k4096_hq64_hk64 | 2498 | 1790 | -28.3% |
+| mxfp_fa_mha_prefill_e4m3_e4m3_b1_q8192_k8192_hq64_hk64 | 2497 | 1791 | -28.3% |
+| mxfp_fa_mha_prefill_e4m3_e5m2_b1_q1024_k1024_hq64_hk64 | 2495 | 1790 | -28.3% |
+| mxfp_fa_mha_prefill_e4m3_e5m2_b1_q4096_k4096_hq64_hk64 | 2498 | 1790 | -28.3% |
+| mxfp_fa_mha_prefill_e4m3_e5m2_b1_q8192_k8192_hq64_hk64 | 2497 | 1791 | -28.3% |
 | mxfp_fa_mqa_decode_e4m3_e2m1_b64_q1_k32768_hq64_hk1 | 1228 | 1014 | -17.4% |
 | mxfp_fa_mqa_decode_e4m3_e4m3_b64_q1_k32768_hq64_hk1 | 1349 | 1142 | -15.3% |
-| mxfp_fa_mqa_prefill_e4m3_e2m1_b1_q1024_k1024_hq64_hk1 | 2462 | 3401 | +38.1% |
-| mxfp_fa_mqa_prefill_e4m3_e2m1_b1_q4096_k4096_hq64_hk1 | 2467 | 3405 | +38.0% |
-| mxfp_fa_mqa_prefill_e4m3_e2m1_b1_q8192_k8192_hq64_hk1 | 2466 | 3401 | +37.9% |
-| mxfp_fa_mqa_prefill_e4m3_e4m3_b1_q1024_k1024_hq64_hk1 | 2494 | 1779 | -28.7% |
-| mxfp_fa_mqa_prefill_e4m3_e4m3_b1_q4096_k4096_hq64_hk1 | 2492 | 1781 | -28.5% |
-| mxfp_fa_mqa_prefill_e4m3_e5m2_b1_q1024_k1024_hq64_hk1 | 2494 | 1779 | -28.7% |
-| mxfp_fa_mqa_prefill_e4m3_e5m2_b1_q4096_k4096_hq64_hk1 | 2492 | 1781 | -28.5% |
-| mxfp_fa_mqa_prefill_e4m3_e5m2_b1_q8192_k8192_hq64_hk1 | 2494 | 1780 | -28.6% |
+| mxfp_fa_mqa_prefill_e4m3_e2m1_b1_q1024_k1024_hq64_hk1 | 2462 | 1766 | -28.3% |
+| mxfp_fa_mqa_prefill_e4m3_e2m1_b1_q4096_k4096_hq64_hk1 | 2467 | 1766 | -28.4% |
+| mxfp_fa_mqa_prefill_e4m3_e2m1_b1_q8192_k8192_hq64_hk1 | 2466 | 1768 | -28.3% |
+| mxfp_fa_mqa_prefill_e4m3_e4m3_b1_q1024_k1024_hq64_hk1 | 2494 | 1793 | -28.1% |
+| mxfp_fa_mqa_prefill_e4m3_e4m3_b1_q4096_k4096_hq64_hk1 | 2492 | 1791 | -28.1% |
+| mxfp_fa_mqa_prefill_e4m3_e5m2_b1_q1024_k1024_hq64_hk1 | 2494 | 1793 | -28.1% |
+| mxfp_fa_mqa_prefill_e4m3_e5m2_b1_q4096_k4096_hq64_hk1 | 2492 | 1791 | -28.1% |
+| mxfp_fa_mqa_prefill_e4m3_e5m2_b1_q8192_k8192_hq64_hk1 | 2494 | 1789 | -28.3% |
 | mxfp_gemm_fp8_fp8_baseline_m_16384_n_4096_k_8192 | 1284 | 713 | -44.5% |
-| mxfp_gemm_fp8_fp8_slicek_m_16384_n_4096_k_8192 | 1665 | 1705 | +2.4% |
-| mxfp_gemm_fp8_fp8_slicenk_m_16384_n_4096_k_8192 | 2128 | 15462 | +626.6% |
+| mxfp_gemm_fp8_fp8_slicek_m_16384_n_4096_k_8192 | 1665 | 2240 | +34.5% |
+| mxfp_gemm_fp8_fp8_slicenk_m_16384_n_4096_k_8192 | 2128 | 1151 | -45.9% |
 | mxfp_gemm_fp8_mxfp4_baseline_m_16384_n_4096_k_8192 | 1299 | 661 | -49.1% |
 | mxfp_gemm_fp8_mxfp4_slicek_m_16384_n_4096_k_8192 | 1972 | 2168 | +9.9% |
 | mxfp_gemm_fp8_mxfp4_slicemnk_m_16384_n_4096_k_8192 | 1944 | 2191 | +12.7% |
@@ -320,9 +320,9 @@ Lower is better. The `Δ` column is relative to **Off** (negative = faster).
 | production_compaction_b_4096_k_256 | ERR | ERR | - |
 | production_compaction_b_4096_k_64 | ERR | ERR | - |
 | production_matmul_bf16_m_16384_n_4096_k_8192 | 629 | 500 | -20.5% |
-| production_matmul_bf16_m_1_n_4096_k_4096 | 1768 | 1422 | -19.6% |
+| production_matmul_bf16_m_1_n_4096_k_4096 | 1768 | 1415 | -20.0% |
 | production_matmul_fp16_m_16384_n_4096_k_8192 | 629 | 500 | -20.5% |
-| production_matmul_fp16_m_1_n_4096_k_4096 | 1768 | 1422 | -19.6% |
+| production_matmul_fp16_m_1_n_4096_k_4096 | 1768 | 1415 | -20.0% |
 | production_reduce_m_4096_n_1024 | 519 | 514 | -1.0% |
 | production_reduce_m_4096_n_32768 | 519 | 514 | -1.0% |
 | production_reduce_m_4096_n_4096 | 519 | 514 | -1.0% |
@@ -336,15 +336,15 @@ Lower is better. The `Δ` column is relative to **Off** (negative = faster).
 ### mlkernelcorpus Summary
 
 - Kernels measured: 262
-- On vs Off: 172 faster, 49 slower, 16 unchanged
-- Geomean Δ On vs Off: -12.5%
-- Median Δ On vs Off: -13.1%
+- On vs Off: 188 faster, 33 slower, 16 unchanged
+- Geomean Δ On vs Off: -18.0%
+- Median Δ On vs Off: -14.8%
 
 ## Overall Summary
 
 - Total kernels measured: 271
-- Geomean Δ On vs Off: -13.3%
-- Median Δ On vs Off: -13.5%
+- Geomean Δ On vs Off: -18.7%
+- Median Δ On vs Off: -15.2%
 
 Geometric mean is used to average per-kernel ratios; it is not skewed by a single large outlier the way an arithmetic mean of percentages is.
 
