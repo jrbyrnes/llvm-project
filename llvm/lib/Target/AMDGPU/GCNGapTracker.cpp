@@ -110,7 +110,7 @@ unsigned GCNGapTracker::getGapVGPRsAfter(const MachineInstr &MI) const {
   return Result;
 }
 
-void GCNGapAdjustedRPTracker::setGapPercent(
+void GCNGappedDownwardRPTracker::setGapPercent(
     unsigned Percent, MachineBasicBlock::const_iterator Begin,
     MachineBasicBlock::const_iterator End) {
   GapPercent = Percent;
@@ -119,22 +119,21 @@ void GCNGapAdjustedRPTracker::setGapPercent(
     Gaps.init(Begin, End, LIS);
 }
 
-GCNRegPressure GCNGapAdjustedRPTracker::getPressure() const {
+GCNRegPressure GCNGappedDownwardRPTracker::getPressure() const {
   GCNRegPressure Pressure = GCNManualDownwardRPTracker::getPressure();
   Pressure.addVGPRs(Gaps.getGapVGPRs() * GapPercent / 100);
   return Pressure;
 }
 
-GCNRegPressure
-GCNGapAdjustedRPTracker::bumpDownwardPressure(const MachineInstr *MI,
-                                              const SIRegisterInfo *TRI) const {
+GCNRegPressure GCNGappedDownwardRPTracker::bumpDownwardPressure(
+    const MachineInstr *MI, const SIRegisterInfo *TRI) const {
   GCNRegPressure Pressure =
       GCNManualDownwardRPTracker::bumpDownwardPressure(MI, TRI);
   Pressure.addVGPRs(Gaps.getGapVGPRsAfter(*MI) * GapPercent / 100);
   return Pressure;
 }
 
-void GCNGapAdjustedRPTracker::advance(const MachineInstr &MI) {
+void GCNGappedDownwardRPTracker::advance(const MachineInstr &MI) {
   GCNManualDownwardRPTracker::advance(MI);
   if (GapPercent)
     Gaps.advance(MI);
