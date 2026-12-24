@@ -41,15 +41,7 @@ struct SchedConfig {
   // --- Scoring weights ---
   std::optional<double> WBiasPhysReg;
   std::optional<double> WRegExcess;
-  std::optional<double> WStallReady;
-  std::optional<double> WStallStructural;
-  std::optional<double> WStallLatency;
-  std::optional<double> WStallCarried;
-  std::optional<double> WStallBuffer;
-  std::optional<double> WStallFence;
-  std::optional<double> WStallRAWVdst;
-  std::optional<double> WStallWARVdst;
-  std::optional<double> WStallDSLatency;
+  std::optional<double> WStall;
   std::optional<double> WMissedSlots;
   std::optional<double> WMemoryPipeline;
   std::optional<double> WCoexecSlotAvoid;

@@ -124,15 +124,7 @@ AMDGPU::SchedConfig AMDGPU::parseSchedConfig(StringRef Path) {
   // Scoring weights
   Cfg.WBiasPhysReg = getOptionalDouble(*Root, "WBiasPhysReg");
   Cfg.WRegExcess = getOptionalDouble(*Root, "WRegExcess");
-  Cfg.WStallReady = getOptionalDouble(*Root, "WStallReady");
-  Cfg.WStallStructural = getOptionalDouble(*Root, "WStallStructural");
-  Cfg.WStallLatency = getOptionalDouble(*Root, "WStallLatency");
-  Cfg.WStallCarried = getOptionalDouble(*Root, "WStallCarried");
-  Cfg.WStallBuffer = getOptionalDouble(*Root, "WStallBuffer");
-  Cfg.WStallFence = getOptionalDouble(*Root, "WStallFence");
-  Cfg.WStallRAWVdst = getOptionalDouble(*Root, "WStallRAWVdst");
-  Cfg.WStallWARVdst = getOptionalDouble(*Root, "WStallWARVdst");
-  Cfg.WStallDSLatency = getOptionalDouble(*Root, "WStallDSLatency");
+  Cfg.WStall = getOptionalDouble(*Root, "WStall");
   Cfg.WMissedSlots = getOptionalDouble(*Root, "WMissedSlots");
   Cfg.WMemoryPipeline = getOptionalDouble(*Root, "WMemoryPipeline");
   Cfg.WCoexecSlotAvoid = getOptionalDouble(*Root, "WCoexecSlotAvoid");
