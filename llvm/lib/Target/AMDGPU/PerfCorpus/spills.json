@@ -1,1 +1,13 @@
-[]
+[
+  "basic/AAI/fp4_GEMM/fp4_GEMM",
+  "mlkernelcorpus/OAI/oai_4_mqa_decode_e4m3_e4m3_b64_q1_k8192",
+  "mlkernelcorpus/aiter/gemma-4_31b_attention_0",
+  "mlkernelcorpus/best/best_gemm_fp8_8192x8192x8192_mxfp_gemm_slicemnk",
+  "mlkernelcorpus/gluon/mxfp_fa_mqa_decode_e4m3_e2m1_b64_q1_k32768_hq64_hk1",
+  "mlkernelcorpus/gluon/mxfp_fa_mqa_decode_e4m3_e4m3_b64_q1_k32768_hq64_hk1",
+  "mlkernelcorpus/gluon/mxfp_gemm_fp8_fp8_slicek_m_16384_n_4096_k_8192",
+  "mlkernelcorpus/gluon/mxfp_gemm_fp8_fp8_slicenk_m_16384_n_4096_k_8192",
+  "mlkernelcorpus/gluon/mxfp_gemm_fp8_mxfp4_slicek_m_16384_n_4096_k_8192",
+  "mlkernelcorpus/gluon/mxfp_gemm_fp8_mxfp4_slicemnk_m_16384_n_4096_k_8192",
+  "mlkernelcorpus/gluon/mxfp_gemm_fp8_mxfp4_slicenk_m_16384_n_4096_k_8192"
+]
