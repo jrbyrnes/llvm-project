@@ -32,14 +32,16 @@ class VNInfo;
 /// VGPR in the region.
 class GCNGapTracker {
 public:
-  /// Find the gaps in the region [\p Begin, \p End).
-  void reset(MachineBasicBlock::const_iterator Begin,
-             MachineBasicBlock::const_iterator End, const LiveIntervals &LIS);
+  /// Find the gaps in the region [\p Begin, \p End) in its current order.
+  /// Called before the region is scheduled; the tracker starts at the
+  /// beginning of the region.
+  void init(MachineBasicBlock::const_iterator Begin,
+            MachineBasicBlock::const_iterator End, const LiveIntervals &LIS);
 
   void clear();
 
-  /// Update the open gaps for \p MI being scheduled.
-  void schedule(const MachineInstr &MI);
+  /// Update the open gaps for \p MI being scheduled next.
+  void advance(const MachineInstr &MI);
 
   /// \returns the width of the VGPRs in a gap.
   unsigned getGapVGPRs() const { return GapVGPRs; }
