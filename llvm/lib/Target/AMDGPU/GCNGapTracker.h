@@ -70,11 +70,12 @@ private:
   unsigned NumGaps = 0;
 };
 
-/// A downward register pressure tracker that also accounts for the
-/// VGPRs in live interval gaps.
-class GCNGapAdjustedRPTracker : public GCNManualDownwardRPTracker {
+/// Downward RP tracker that treats a fraction of gapped VGPRs as live. The
+/// register allocator cannot always reuse a register in its live interval gap,
+/// so instant RP underestimates the real pressure.
+class GCNGappedDownwardRPTracker : public GCNManualDownwardRPTracker {
 public:
-  GCNGapAdjustedRPTracker(LiveIntervals &LIS)
+  GCNGappedDownwardRPTracker(LiveIntervals &LIS)
       : GCNManualDownwardRPTracker(LIS) {}
 
   /// Count \p Percent of the VGPRs in the gaps of the region
@@ -82,12 +83,12 @@ public:
   void setGapPercent(unsigned Percent, MachineBasicBlock::const_iterator Begin,
                      MachineBasicBlock::const_iterator End);
 
-  GCNRegPressure getPressure() const;
+  GCNRegPressure getPressure() const override;
 
   GCNRegPressure bumpDownwardPressure(const MachineInstr *MI,
-                                      const SIRegisterInfo *TRI) const;
+                                      const SIRegisterInfo *TRI) const override;
 
-  void advance(const MachineInstr &MI);
+  void advance(const MachineInstr &MI) override;
 
 private:
   GCNGapTracker Gaps;

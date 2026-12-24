@@ -3078,7 +3078,8 @@ void AMDGPUCoExecSchedStrategy::initialize(ScheduleDAGMI *DAG) {
   GCNSchedStrategy::initialize(DAG);
   assert(Context && Context->MLI && "MachineScheduler context must supply MLI");
   Heurs.initialize(DAG, SchedModel, TRI, Context->MLI);
-  // In the live interval RP stage, also count the gapped VGPRs as live.
+  // The live interval RP reschedule stage treats a fraction of gapped VGPRs as
+  // live, to account for the gaps being partially reused.
   DownwardTracker.setGapPercent(
       getCurrentStage() == GCNSchedStageID::LiveIntervalRPReschedule
           ? computeGapPercent()
