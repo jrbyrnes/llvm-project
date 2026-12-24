@@ -185,7 +185,7 @@ public:
     return GCNTrackersOverride.value_or(UseGCNTrackers);
   }
 
-  GCNDownwardRPTrackerBase &getDownwardTracker() { return DownwardTracker; }
+  GCNGapAdjustedRPTracker &getDownwardTracker() { return DownwardTracker; }
 
   GCNUpwardRPTracker &getUpwardTracker() { return UpwardTracker; }
 
