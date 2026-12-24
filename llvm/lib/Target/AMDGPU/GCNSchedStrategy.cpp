@@ -1121,6 +1121,8 @@ GCNScheduleDAGMILive::createSchedStage(GCNSchedStageID SchedStageID) {
                                                               *this);
   case GCNSchedStageID::LiveIntervalRPReschedule:
     return std::make_unique<LiveIntervalRPStage>(SchedStageID, *this);
+  case GCNSchedStageID::LiveIntervalRPFallback:
+    return std::make_unique<LiveIntervalRPFallbackStage>(SchedStageID, *this);
   }
 
   llvm_unreachable("Unknown SchedStageID.");
@@ -1368,6 +1370,9 @@ raw_ostream &llvm::operator<<(raw_ostream &OS, const GCNSchedStageID &StageID) {
     break;
   case GCNSchedStageID::LiveIntervalRPReschedule:
     OS << "Live Interval RP Reschedule";
+    break;
+  case GCNSchedStageID::LiveIntervalRPFallback:
+    OS << "Live Interval RP Fallback";
     break;
   }
 
@@ -2262,6 +2267,20 @@ void LiveIntervalRPStage::restoreAfterRetry() {
   S.VGPRCriticalLimit = SavedVGPRCriticalLimit;
   S.UnifiedVGPRCriticalLimit = SavedUnifiedVGPRCriticalLimit;
   S.VGPRThresholdPercent = SavedVGPRThresholdPercent;
+}
+
+bool LiveIntervalRPFallbackStage::initGCNSchedStage() {
+  return EnableLiveIntervalRPReschedule && GCNSchedStage::initGCNSchedStage();
+}
+
+bool LiveIntervalRPFallbackStage::shouldRetry(unsigned InstantRP,
+                                              unsigned LIRP) {
+  if (LIRP <= S.VGPRExcessLimit)
+    return false;
+  LLVM_DEBUG(dbgs() << "LIRP fallback: Region " << RegionIdx
+                    << ", LIRP=" << LIRP << " exceeds the limit ("
+                    << S.VGPRExcessLimit << "), rescheduling\n");
+  return true;
 }
 
 bool GCNSchedStage::mayCauseSpilling(unsigned WavesAfter) {
