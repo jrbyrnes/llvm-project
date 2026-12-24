@@ -507,6 +507,20 @@ bool SIRegisterInfo::isChainScratchRegister(Register VGPR) {
   return VGPR >= AMDGPU::VGPR0 && VGPR < AMDGPU::VGPR8;
 }
 
+bool SIRegisterInfo::hasMoreAllocatableRegs(const TargetRegisterClass *SuperRC,
+                                            const TargetRegisterClass *RC,
+                                            const MachineFunction &MF) const {
+  const MachineRegisterInfo &MRI = MF.getRegInfo();
+  if (!MRI.reservedRegsFrozen())
+    return true;
+
+  auto CountAllocatable = [&](const TargetRegisterClass *Class) {
+    return count_if(getRawAllocationOrder(*Class, MF),
+                    [&](MCPhysReg Reg) { return !MRI.isReserved(Reg); });
+  };
+  return CountAllocatable(SuperRC) > CountAllocatable(RC);
+}
+
 const TargetRegisterClass *
 SIRegisterInfo::getLargestLegalSuperClass(const TargetRegisterClass *RC,
                                           const MachineFunction &MF) const {
@@ -523,7 +537,10 @@ SIRegisterInfo::getLargestLegalSuperClass(const TargetRegisterClass *RC,
           SuperRC->hasSubClass(Widest))
         Widest = SuperRC;
     }
-    RC = Widest;
+    // Widening only helps if this function can allocate more registers of the
+    // wider class, which is not the case if the extra ones are reserved.
+    if (Widest != RC && hasMoreAllocatableRegs(Widest, RC, MF))
+      RC = Widest;
   }
 
   if (!ST.hasMAIInsts())
@@ -546,7 +563,9 @@ SIRegisterInfo::getLargestLegalSuperClass(const TargetRegisterClass *RC,
       return RC;
   }
 
-  return AVRC;
+  // The AV class only adds AGPRs, which are all reserved in a function that
+  // does not use them.
+  return hasMoreAllocatableRegs(AVRC, RC, MF) ? AVRC : RC;
 }
 
 Register SIRegisterInfo::getFrameRegister(const MachineFunction &MF) const {
