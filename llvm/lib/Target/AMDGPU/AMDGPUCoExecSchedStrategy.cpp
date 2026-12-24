@@ -448,69 +448,102 @@ static cl::opt<bool> CoexecUseScoring(
 // higher-priority heuristics dominate lower-priority ones, matching the
 // behavior of the tiered tryCandidateCoexec cascade.
 static cl::opt<double> WBiasPhysReg(
-    "amdgpu-coexec-w-bias-phys-reg", cl::Hidden, cl::init(1e15),
+    "amdgpu-coexec-w-bias-phys-reg", cl::Hidden,
+    cl::init(1264243216954.53),
     cl::desc("Scoring weight for BiasPhysReg heuristic."));
 static cl::opt<double> WRegExcess(
-    "amdgpu-coexec-w-reg-excess", cl::Hidden, cl::init(1e14),
+    "amdgpu-coexec-w-reg-excess", cl::Hidden,
+    cl::init(17072474855698.068),
     cl::desc("Scoring weight for RegExcess pressure heuristic."));
 static cl::opt<double> WStall(
-    "amdgpu-coexec-w-stall", cl::Hidden, cl::init(1e13),
+    "amdgpu-coexec-w-stall", cl::Hidden,
+    cl::init(160294428824850.9),
     cl::desc("Scoring weight for effective stall heuristic."));
+static cl::opt<double> WStallRAWVdst(
+    "amdgpu-coexec-w-stall-raw-vdst", cl::Hidden,
+    cl::init(1.7115135022344924e-25),
+    cl::desc("Scoring weight for RAW vdst stall sub-score."));
+static cl::opt<double> WStallWARVdst(
+    "amdgpu-coexec-w-stall-war-vdst", cl::Hidden,
+    cl::init(1.9238646802075732e-24),
+    cl::desc("Scoring weight for WAR vdst stall sub-score."));
+static cl::opt<double> WStallBuffer(
+    "amdgpu-coexec-w-stall-buffer", cl::Hidden,
+    cl::init(4.424999883609355e-35),
+    cl::desc("Scoring weight for buffer-full stall sub-score."));
 static cl::opt<double> WMissedSlots(
-    "amdgpu-coexec-w-missed-slots", cl::Hidden, cl::init(1e12),
+    "amdgpu-coexec-w-missed-slots", cl::Hidden,
+    cl::init(3831137715592900.5),
     cl::desc("Scoring weight for missed co-exec slots."));
 static cl::opt<double> WMemoryPipeline(
-    "amdgpu-coexec-w-memory-pipeline", cl::Hidden, cl::init(1e11),
+    "amdgpu-coexec-w-memory-pipeline", cl::Hidden,
+    cl::init(804946193712.3442),
     cl::desc("Scoring weight for memory pipeline heuristic."));
 static cl::opt<double> WCoexecSlotAvoid(
-    "amdgpu-coexec-w-coexec-slot-avoid", cl::Hidden, cl::init(1e10),
+    "amdgpu-coexec-w-coexec-slot-avoid", cl::Hidden,
+    cl::init(362210576.1386687),
     cl::desc("Scoring weight for co-exec slot avoidance."));
 static cl::opt<double> WCoexecSlotPrefer(
-    "amdgpu-coexec-w-coexec-slot-prefer", cl::Hidden, cl::init(1e9),
+    "amdgpu-coexec-w-coexec-slot-prefer", cl::Hidden,
+    cl::init(120975247188.31592),
     cl::desc("Scoring weight for co-exec slot preference."));
 static cl::opt<double> WShadowMixDemandSatisfied(
-    "amdgpu-coexec-w-shadow-demand-satisfied", cl::Hidden, cl::init(1e8),
+    "amdgpu-coexec-w-shadow-demand-satisfied", cl::Hidden,
+    cl::init(581877655.4300579),
     cl::desc("Scoring weight for ShadowMix demand-satisfied producer "
              "promotion."));
 static cl::opt<double> WShadowMixDirectEnable(
-    "amdgpu-coexec-w-shadow-direct-enable", cl::Hidden, cl::init(5e7),
+    "amdgpu-coexec-w-shadow-direct-enable", cl::Hidden,
+    cl::init(190730.56167237952),
     cl::desc("Scoring weight for ShadowMix direct enablement of needed "
              "flavor."));
 static cl::opt<double> WShadowMixLookahead(
-    "amdgpu-coexec-w-shadow-lookahead", cl::Hidden, cl::init(2.5e7),
+    "amdgpu-coexec-w-shadow-lookahead", cl::Hidden,
+    cl::init(22391653.75681444),
     cl::desc("Scoring weight for ShadowMix BFS lookahead path."));
 static cl::opt<double> WShadowMixGreedy(
-    "amdgpu-coexec-w-shadow-greedy", cl::Hidden, cl::init(1.25e7),
+    "amdgpu-coexec-w-shadow-greedy", cl::Hidden,
+    cl::init(1090383234.1780932),
     cl::desc("Scoring weight for ShadowMix greedy producer fallback."));
 static cl::opt<double> WCritResource(
-    "amdgpu-coexec-w-crit-resource", cl::Hidden, cl::init(1e6),
+    "amdgpu-coexec-w-crit-resource", cl::Hidden,
+    cl::init(38038277.44647459),
     cl::desc("Scoring weight for critical resource match."));
 static cl::opt<double> WCritResourceWMMAPrio(
-    "amdgpu-coexec-w-crit-resource-wmma-prio", cl::Hidden, cl::init(5e5),
+    "amdgpu-coexec-w-crit-resource-wmma-prio", cl::Hidden,
+    cl::init(23814779.90772213),
     cl::desc("Scoring weight for WMMA priority within critical resource."));
 static cl::opt<double> WCritResourceDep(
-    "amdgpu-coexec-w-crit-resource-dep", cl::Hidden, cl::init(1e5),
+    "amdgpu-coexec-w-crit-resource-dep", cl::Hidden,
+    cl::init(359960.5783356829),
     cl::desc("Scoring weight for critical resource dependency enablement."));
 static cl::opt<double> WCritResourceDepLoopCarried(
-    "amdgpu-coexec-w-crit-resource-dep-loop", cl::Hidden, cl::init(5e4),
+    "amdgpu-coexec-w-crit-resource-dep-loop", cl::Hidden,
+    cl::init(3847774336.513508),
     cl::desc("Scoring weight for loop-carried DS read ordering."));
 static cl::opt<double> WCritResourcePrio(
-    "amdgpu-coexec-w-crit-resource-prio", cl::Hidden, cl::init(1e4),
+    "amdgpu-coexec-w-crit-resource-prio", cl::Hidden,
+    cl::init(11.538222201065185),
     cl::desc("Scoring weight for critical resource priority ordering."));
 static cl::opt<double> WCluster(
-    "amdgpu-coexec-w-cluster", cl::Hidden, cl::init(1e3),
+    "amdgpu-coexec-w-cluster", cl::Hidden,
+    cl::init(3843769.3282874096),
     cl::desc("Scoring weight for cluster successor heuristic."));
 static cl::opt<double> WWeak(
-    "amdgpu-coexec-w-weak", cl::Hidden, cl::init(1e2),
+    "amdgpu-coexec-w-weak", cl::Hidden,
+    cl::init(668851.2311778505),
     cl::desc("Scoring weight for weak edge heuristic."));
 static cl::opt<double> WRegMax(
-    "amdgpu-coexec-w-reg-max", cl::Hidden, cl::init(1e1),
+    "amdgpu-coexec-w-reg-max", cl::Hidden,
+    cl::init(4709.475531544846),
     cl::desc("Scoring weight for RegMax pressure heuristic."));
 static cl::opt<double> WLatency(
-    "amdgpu-coexec-w-latency", cl::Hidden, cl::init(1e0),
+    "amdgpu-coexec-w-latency", cl::Hidden,
+    cl::init(3.3436936872758365e-05),
     cl::desc("Scoring weight for latency heuristic."));
 static cl::opt<double> WNodeOrder(
-    "amdgpu-coexec-w-node-order", cl::Hidden, cl::init(1e-1),
+    "amdgpu-coexec-w-node-order", cl::Hidden,
+    cl::init(0.012109978613282718),
     cl::desc("Scoring weight for node order tiebreaker."));
 
 // Region-size gate for the ShadowMix node budget. The budget exists to bound
@@ -2459,8 +2492,7 @@ unsigned CandidateHeuristics::getStallCosts(SUnit *SU, SchedBoundary &Zone,
   Costs.RAWVdst = getVALUToMemStalls(SU);
   Costs.WARVdst = getVALUToMemWARStalls(SU);
   Costs.Effective = std::max({Costs.Ready, Costs.Structural, Costs.Latency,
-                              Costs.Carried, Costs.Buffer, Costs.Fence,
-                              Costs.RAWVdst, Costs.WARVdst});
+                              Costs.Carried, Costs.Fence});
   return Costs.Effective;
 }
 
@@ -3193,6 +3225,9 @@ static void loadSchedConfig() {
   applyConfigValue(WBiasPhysReg, Cfg.WBiasPhysReg);
   applyConfigValue(WRegExcess, Cfg.WRegExcess);
   applyConfigValue(WStall, Cfg.WStall);
+  applyConfigValue(WStallRAWVdst, Cfg.WStallRAWVdst);
+  applyConfigValue(WStallWARVdst, Cfg.WStallWARVdst);
+  applyConfigValue(WStallBuffer, Cfg.WStallBuffer);
   applyConfigValue(WMissedSlots, Cfg.WMissedSlots);
   applyConfigValue(WMemoryPipeline, Cfg.WMemoryPipeline);
   applyConfigValue(WCoexecSlotAvoid, Cfg.WCoexecSlotAvoid);
@@ -3239,6 +3274,9 @@ AMDGPUCoExecSchedStrategy::AMDGPUCoExecSchedStrategy(
   Weights.BiasPhysReg = WBiasPhysReg;
   Weights.RegExcess = WRegExcess;
   Weights.Stall = WStall;
+  Weights.StallRAWVdst = WStallRAWVdst;
+  Weights.StallWARVdst = WStallWARVdst;
+  Weights.StallBuffer = WStallBuffer;
   Weights.MissedSlots = WMissedSlots;
   Weights.MemoryPipeline = WMemoryPipeline;
   Weights.CoexecSlotAvoid = WCoexecSlotAvoid;
@@ -3586,6 +3624,17 @@ double CandidateHeuristics::scoreEffectiveStall(SUnit *SU,
   return -static_cast<double>(Costs.Effective);
 }
 
+CandidateHeuristics::StallSubScores
+CandidateHeuristics::scoreStallSources(SUnit *SU, SchedBoundary &Zone) {
+  StallCosts Costs;
+  getStallCosts(SU, Zone, Costs);
+  StallSubScores S;
+  S.RAWVdst = -static_cast<double>(Costs.RAWVdst);
+  S.WARVdst = -static_cast<double>(Costs.WARVdst);
+  S.Buffer = -static_cast<double>(Costs.Buffer);
+  return S;
+}
+
 double CandidateHeuristics::scoreMemoryPipeline(SUnit *SU,
                                                 SchedBoundary &Zone) {
   InstructionFlavor Flavor = classifyFlavor(*SU->getInstr(), *SII);
@@ -3834,6 +3883,12 @@ bool AMDGPUCoExecSchedStrategy::tryCandidateCoexecScore(
       // Stall — negative cost = fewer stalls = higher score
       double StallScore = Heurs.scoreEffectiveStall(C.SU, *Zone);
       Score.add(W.Stall, StallScore);
+
+      // Per-source stall sub-scores (additive with the aggregate Stall)
+      auto StallSub = Heurs.scoreStallSources(C.SU, *Zone);
+      Score.add(W.StallRAWVdst, StallSub.RAWVdst);
+      Score.add(W.StallWARVdst, StallSub.WARVdst);
+      Score.add(W.StallBuffer, StallSub.Buffer);
 
       // Missed slots (broken out so it has its own weight)
       unsigned MissedSlots = Heurs.getMissedSlotCost(C.SU, *Zone);

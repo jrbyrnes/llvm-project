@@ -125,6 +125,9 @@ AMDGPU::SchedConfig AMDGPU::parseSchedConfig(StringRef Path) {
   Cfg.WBiasPhysReg = getOptionalDouble(*Root, "WBiasPhysReg");
   Cfg.WRegExcess = getOptionalDouble(*Root, "WRegExcess");
   Cfg.WStall = getOptionalDouble(*Root, "WStall");
+  Cfg.WStallRAWVdst = getOptionalDouble(*Root, "WStallRAWVdst");
+  Cfg.WStallWARVdst = getOptionalDouble(*Root, "WStallWARVdst");
+  Cfg.WStallBuffer = getOptionalDouble(*Root, "WStallBuffer");
   Cfg.WMissedSlots = getOptionalDouble(*Root, "WMissedSlots");
   Cfg.WMemoryPipeline = getOptionalDouble(*Root, "WMemoryPipeline");
   Cfg.WCoexecSlotAvoid = getOptionalDouble(*Root, "WCoexecSlotAvoid");

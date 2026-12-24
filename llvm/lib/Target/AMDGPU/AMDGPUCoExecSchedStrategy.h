@@ -453,32 +453,36 @@ private:
 /// tryCandidateCoexec: higher-priority heuristics get exponentially larger
 /// weights so that a single decision at a high tier dominates all lower tiers.
 struct CoExecScoreWeights {
-  double BiasPhysReg = 1e15;
-  double RegExcess = 1e14;
-  double Stall = 1e13;
-  double MissedSlots = 1e12;
-  double MemoryPipeline = 1e11;
-  double CoexecSlotAvoid = 1e10;
-  double CoexecSlotPrefer = 1e9;
+  double BiasPhysReg = 1264243216954.53;
+  double RegExcess = 17072474855698.068;
+  double Stall = 160294428824850.9;
+  // Per-source stall sub-scores (additive with the aggregate Stall weight)
+  double StallRAWVdst = 1.7115135022344924e-25;
+  double StallWARVdst = 1.9238646802075732e-24;
+  double StallBuffer = 4.424999883609355e-35;
+  double MissedSlots = 3831137715592900.5;
+  double MemoryPipeline = 804946193712.3442;
+  double CoexecSlotAvoid = 362210576.1386687;
+  double CoexecSlotPrefer = 120975247188.31592;
   // ShadowMix sub-scores
-  double ShadowMixDemandSatisfied = 1e8;
-  double ShadowMixDirectEnable = 5e7;
-  double ShadowMixLookahead = 2.5e7;
-  double ShadowMixGreedy = 1.25e7;
+  double ShadowMixDemandSatisfied = 581877655.4300579;
+  double ShadowMixDirectEnable = 190730.56167237952;
+  double ShadowMixLookahead = 22391653.75681444;
+  double ShadowMixGreedy = 1090383234.1780932;
   // CriticalResource sub-scores
-  double CritResource = 1e6;
-  double CritResourceWMMAPrio = 5e5;
+  double CritResource = 38038277.44647459;
+  double CritResourceWMMAPrio = 23814779.90772213;
   // CriticalResourceDep sub-scores
-  double CritResourceDep = 1e5;
-  double CritResourceDepLoopCarried = 5e4;
+  double CritResourceDep = 359960.5783356829;
+  double CritResourceDepLoopCarried = 3847774336.513508;
   // CriticalResourcePrio
-  double CritResourcePrio = 1e4;
+  double CritResourcePrio = 11.538222201065185;
   // Lower-priority heuristics
-  double Cluster = 1e3;
-  double Weak = 1e2;
-  double RegMax = 1e1;
-  double Latency = 1e0;
-  double NodeOrder = 1e-1;
+  double Cluster = 3843769.3282874096;
+  double Weak = 668851.2311778505;
+  double RegMax = 4709.475531544846;
+  double Latency = 3.3436936872758365e-05;
+  double NodeOrder = 0.012109978613282718;
 };
 
 /// Per-candidate score accumulator used by the scoring path.
@@ -752,6 +756,16 @@ public:
   /// Compute the stall score for a single candidate. Returns the negative
   /// of the effective stall cost (lower stalls = higher score).
   double scoreEffectiveStall(SUnit *SU, SchedBoundary &Zone);
+
+  /// Per-source stall sub-scores for selected stall sources.
+  /// Each field is the negative of that source's stall cycles.
+  /// Scored with their own weights, additive with the aggregate Stall score.
+  struct StallSubScores {
+    double RAWVdst = 0.0;
+    double WARVdst = 0.0;
+    double Buffer = 0.0;
+  };
+  StallSubScores scoreStallSources(SUnit *SU, SchedBoundary &Zone);
 
   /// Returns 1.0 if the instruction is a memory pipeline instruction (DMA or
   /// Fence) and has no stalls, 0.0 otherwise.

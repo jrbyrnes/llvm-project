@@ -42,6 +42,9 @@ struct SchedConfig {
   std::optional<double> WBiasPhysReg;
   std::optional<double> WRegExcess;
   std::optional<double> WStall;
+  std::optional<double> WStallRAWVdst;
+  std::optional<double> WStallWARVdst;
+  std::optional<double> WStallBuffer;
   std::optional<double> WMissedSlots;
   std::optional<double> WMemoryPipeline;
   std::optional<double> WCoexecSlotAvoid;
