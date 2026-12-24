@@ -336,6 +336,10 @@ class GCNRPTracker {
 public:
   using LiveRegSet = DenseMap<unsigned, LaneBitmask>;
 
+  virtual ~GCNRPTracker() = default;
+  GCNRPTracker(const GCNRPTracker &) = default;
+  GCNRPTracker(GCNRPTracker &&) = default;
+
 protected:
   LiveIntervals &LIS;
   LiveRegSet LiveRegs;
@@ -389,7 +393,7 @@ public:
     PressureCallback = std::move(CB);
   }
 
-  GCNRegPressure getPressure() const { return CurPressure; }
+  virtual GCNRegPressure getPressure() const { return CurPressure; }
 
   decltype(LiveRegs) moveLiveRegs() {
     return std::move(LiveRegs);
@@ -445,8 +449,8 @@ public:
   /// Calculate the impact \p MI will have on CurPressure and \return the
   /// speculated pressure. In order to support RP Speculation, this does not
   /// rely on the implicit program ordering in the LiveIntervals.
-  GCNRegPressure bumpDownwardPressure(const MachineInstr *MI,
-                                      const SIRegisterInfo *TRI) const;
+  virtual GCNRegPressure bumpDownwardPressure(const MachineInstr *MI,
+                                              const SIRegisterInfo *TRI) const;
 
 protected:
   GCNDownwardRPTrackerBase(LiveIntervals &LIS) : GCNRPTracker(LIS) {}
@@ -543,7 +547,7 @@ public:
   using GCNRPTracker::reset;
 
   /// Advances to the state after \p MI.
-  void advance(const MachineInstr &MI);
+  virtual void advance(const MachineInstr &MI);
 };
 
 /// \returns the LaneMask of live lanes of \p Reg at position \p SI. Only the

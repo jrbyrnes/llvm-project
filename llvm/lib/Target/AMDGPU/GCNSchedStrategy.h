@@ -90,7 +90,7 @@ protected:
   void getRegisterPressures(bool AtTop, const RegPressureTracker &RPTracker,
                             SUnit *SU, std::vector<unsigned> &Pressure,
                             std::vector<unsigned> &MaxPressure,
-                            const GCNGapAdjustedRPTracker &DownwardTracker,
+                            const GCNGappedDownwardRPTracker &DownwardTracker,
                             const GCNUpwardRPTracker &UpwardTracker,
                             ScheduleDAGMI *DAG, const SIRegisterInfo *SRI);
   std::vector<unsigned> Pressure;
@@ -108,7 +108,7 @@ protected:
   SmallVectorImpl<GCNSchedStageID>::iterator CurrentStage = nullptr;
 
   // GCN RP Tracker for top-down scheduling
-  mutable GCNGapAdjustedRPTracker DownwardTracker;
+  mutable GCNGappedDownwardRPTracker DownwardTracker;
 
   // GCN RP Tracker for botttom-up scheduling
   mutable GCNUpwardRPTracker UpwardTracker;
@@ -185,7 +185,7 @@ public:
     return GCNTrackersOverride.value_or(UseGCNTrackers);
   }
 
-  GCNGapAdjustedRPTracker &getDownwardTracker() { return DownwardTracker; }
+  GCNGappedDownwardRPTracker &getDownwardTracker() { return DownwardTracker; }
 
   GCNUpwardRPTracker &getUpwardTracker() { return UpwardTracker; }
 

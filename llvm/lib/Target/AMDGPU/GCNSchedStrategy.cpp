@@ -281,7 +281,7 @@ static bool canUsePressureDiffs(const SUnit &SU) {
 void GCNSchedStrategy::getRegisterPressures(
     bool AtTop, const RegPressureTracker &RPTracker, SUnit *SU,
     std::vector<unsigned> &Pressure, std::vector<unsigned> &MaxPressure,
-    const GCNGapAdjustedRPTracker &DownwardTracker,
+    const GCNGappedDownwardRPTracker &DownwardTracker,
     const GCNUpwardRPTracker &UpwardTracker, ScheduleDAGMI *DAG,
     const SIRegisterInfo *SRI) {
   // getDownwardPressure() and getUpwardPressure() make temporary changes to
@@ -543,8 +543,6 @@ void GCNSchedStrategy::pickNodeFromQueue(SchedBoundary &Zone,
       VGPRPressure = Pressure[AMDGPU::RegisterPressureSets::VGPR_32];
       AGPRPressure = Pressure[AMDGPU::RegisterPressureSets::AGPR_32];
     } else {
-      // Query the trackers by their own types: the downward tracker adds the
-      // VGPRs in gaps, which a call through GCNRPTracker would skip.
       GCNRegPressure P = IsBottomUp ? UpwardTracker.getPressure()
                                     : DownwardTracker.getPressure();
       SGPRPressure = P.getSGPRNum();
