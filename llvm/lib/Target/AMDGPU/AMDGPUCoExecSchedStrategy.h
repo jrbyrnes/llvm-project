@@ -27,7 +27,7 @@ class MachineLoopInfo;
 // classifyFlavor is declared in AMDGPUCoExecInfo.h but defined in cpp
 namespace AMDGPU {
 namespace DefaultBufferSizes {
-constexpr unsigned DS = 16;
+constexpr unsigned DS = 24;
 } // namespace DefaultBufferSizes
 
 enum class CarriedLatency : uint8_t { Off, Fence, All };
@@ -260,6 +260,17 @@ public:
     return nullptr;
   }
 
+  /// \returns the index of \p SU in PrioritySUs, or -1 if not found.
+  int getPriorityIndex(SUnit *SU) const {
+    for (unsigned I = 0; I < PrioritySUs.size(); ++I) {
+      if (PrioritySUs[I] == SU)
+        return static_cast<int>(I);
+    }
+    return -1;
+  }
+
+  unsigned getPrioritySUsSize() const { return PrioritySUs.size(); }
+
   void reset() {
     AllSUs.clear();
     PrioritySUs.clear();
@@ -428,6 +439,57 @@ struct RegionMixInfo {
 
 private:
   bool SnapshotDirty = true;
+};
+
+//===----------------------------------------------------------------------===//
+// Scoring Infrastructure
+//===----------------------------------------------------------------------===//
+
+/// Weights for the scoring-based candidate selection. Each heuristic has an
+/// associated weight; the total score is the sum of weight * score across all
+/// heuristics. Weights are exposed as cl::opt options for AI-driven tuning.
+///
+/// The default weights are set to mimic the priority order of the tiered
+/// tryCandidateCoexec: higher-priority heuristics get exponentially larger
+/// weights so that a single decision at a high tier dominates all lower tiers.
+struct CoExecScoreWeights {
+  double BiasPhysReg = 1264243216954.53;
+  double RegExcess = 17072474855698.068;
+  double Stall = 160294428824850.9;
+  // Per-source stall sub-scores (additive with the aggregate Stall weight)
+  double StallRAWVdst = 1.7115135022344924e-25;
+  double StallWARVdst = 1.9238646802075732e-24;
+  double StallBuffer = 4.424999883609355e-35;
+  double MissedSlots = 3831137715592900.5;
+  double MemoryPipeline = 804946193712.3442;
+  double CoexecSlotAvoid = 362210576.1386687;
+  double CoexecSlotPrefer = 120975247188.31592;
+  // ShadowMix sub-scores
+  double ShadowMixDemandSatisfied = 581877655.4300579;
+  double ShadowMixDirectEnable = 190730.56167237952;
+  double ShadowMixLookahead = 22391653.75681444;
+  double ShadowMixGreedy = 1090383234.1780932;
+  // CriticalResource sub-scores
+  double CritResource = 38038277.44647459;
+  double CritResourceWMMAPrio = 23814779.90772213;
+  // CriticalResourceDep sub-scores
+  double CritResourceDep = 359960.5783356829;
+  double CritResourceDepLoopCarried = 3847774336.513508;
+  // CriticalResourcePrio
+  double CritResourcePrio = 11.538222201065185;
+  // Lower-priority heuristics
+  double Cluster = 3843769.3282874096;
+  double Weak = 668851.2311778505;
+  double RegMax = 4709.475531544846;
+  double Latency = 3.3436936872758365e-05;
+  double NodeOrder = 0.012109978613282718;
+};
+
+/// Per-candidate score accumulator used by the scoring path.
+struct CandidateScore {
+  double Total = 0.0;
+
+  void add(double Weight, double Score) { Total += Weight * Score; }
 };
 
 //===----------------------------------------------------------------------===//
@@ -686,12 +748,89 @@ public:
                             GenericSchedulerBase::SchedCandidate &Cand) const;
 
   void dumpRegionSummary();
+
+  //===--------------------------------------------------------------------===//
+  // Scoring-based heuristics
+  //===--------------------------------------------------------------------===//
+
+  /// Compute the stall score for a single candidate. Returns the negative
+  /// of the effective stall cost (lower stalls = higher score).
+  double scoreEffectiveStall(SUnit *SU, SchedBoundary &Zone);
+
+  /// Per-source stall sub-scores for selected stall sources.
+  /// Each field is the negative of that source's stall cycles.
+  /// Scored with their own weights, additive with the aggregate Stall score.
+  struct StallSubScores {
+    double RAWVdst = 0.0;
+    double WARVdst = 0.0;
+    double Buffer = 0.0;
+  };
+  StallSubScores scoreStallSources(SUnit *SU, SchedBoundary &Zone);
+
+  /// Returns 1.0 if the instruction is a memory pipeline instruction (DMA or
+  /// Fence) and has no stalls, 0.0 otherwise.
+  double scoreMemoryPipeline(SUnit *SU, SchedBoundary &Zone);
+
+  /// Returns 2.0 if the instruction's flavor is preferred at the current
+  /// co-exec slot, 1.0 if allowed (not avoided), 0.0 if avoided or not in a
+  /// co-exec slot.
+  double scoreCoexecSlotPrefer(SUnit *SU, SchedBoundary *Zone);
+
+  /// Returns the avoidance penalty: 0.0 if not avoided, -1.0 if avoided.
+  double scoreCoexecSlotAvoid(SUnit *SU, SchedBoundary *Zone);
+
+  /// Returns four sub-scores for the ShadowMix heuristic:
+  /// [0] DemandSatisfied: 1.0 if demand is satisfied and SU matches producer
+  /// flavor, 0.0 otherwise.
+  /// [1] DirectEnable: number of NeededFlavor instructions directly enabled
+  /// by SU (0 if SU matches producer flavor).
+  /// [2] Lookahead: 1.0 if SU is on the path to enabling a NeededFlavor
+  /// instruction within the budget, 0.0 otherwise (0 if producer flavor).
+  /// [3] GreedyProducer: 1.0 if SU matches the producer flavor, 0.0
+  /// otherwise.
+  struct ShadowMixScores {
+    double DemandSatisfied = 0.0;
+    double DirectEnable = 0.0;
+    double Lookahead = 0.0;
+    double GreedyProducer = 0.0;
+  };
+  ShadowMixScores scoreShadowMix(SUnit *SU, SchedBoundary *Zone);
+
+  /// Returns two sub-scores for tryCriticalResource:
+  /// [0] ResourceMatch: (HWUInfo.size - I) / HWUInfo.size where I is the
+  /// index of the first HWUI the SU belongs to, 0.0 if none.
+  /// [1] WMMAPrio: if the matched resource is WMMA, returns
+  /// (PrioritySUs.size - J) / PrioritySUs.size where J is the SU's
+  /// priority index, 0.0 otherwise.
+  struct CritResourceScores {
+    double ResourceMatch = 0.0;
+    double WMMAPrio = 0.0;
+  };
+  CritResourceScores scoreCriticalResource(SUnit *SU) const;
+
+  /// Returns two sub-scores for tryCriticalResourceDependency:
+  /// [0] EnablesResource: (HWUInfo.size - I) / HWUInfo.size where I is the
+  /// index of the first HWUI whose target SU this candidate enables.
+  /// [1] LoopCarriedOrder: a scoring mechanism for loop-carried DS read
+  /// ordering.
+  struct CritResourceDepScores {
+    double EnablesResource = 0.0;
+    double LoopCarriedOrder = 0.0;
+  };
+  CritResourceDepScores scoreCriticalResourceDep(SUnit *SU,
+                                                 SchedBoundary *Zone) const;
+
+  /// Returns (PrioritySUs.size - I) / PrioritySUs.size where I is the
+  /// priority index of SU across all HWUIs, 0.0 if not found.
+  double scoreCriticalResourcePrio(SUnit *SU) const;
 };
 
 class AMDGPUCoExecSchedStrategy final : public GCNSchedStrategy {
 protected:
   AMDGPU::AMDGPUSchedReason LastAMDGPUReason = AMDGPU::AMDGPUSchedReason::None;
   CandidateHeuristics Heurs;
+  CoExecScoreWeights Weights;
+  bool UseScoring = false;
 
 #ifndef NDEBUG
   void dumpPickSummary(SUnit *SU, bool IsTopNode, SchedCandidate &Cand);
@@ -699,6 +838,8 @@ protected:
 
   bool tryCandidateCoexec(SchedCandidate &Cand, SchedCandidate &TryCand,
                           SchedBoundary *Zone);
+  bool tryCandidateCoexecScore(SchedCandidate &Cand, SchedCandidate &TryCand,
+                               SchedBoundary *Zone);
   void pickNodeFromQueue(SchedBoundary &Zone, const CandPolicy &ZonePolicy,
                          const RegPressureTracker &RPTracker,
                          SchedCandidate &Cand, bool &PickedPending,

@@ -14,6 +14,9 @@ Usage:
     ./perf_test.py --update-on-pass             # Update both baselines only if all tests pass
     ./perf_test.py --verbose                    # Show detailed output
     ./perf_test.py --llc-flag=--foo=1 --llc-flag=--bar  # Pass extra llc flags to every kernel run
+    ./perf_test.py --scoring                    # Run with weighted cost model + best known weights
+    ./perf_test.py --scoring --update           # Update scoring baselines
+    ./perf_test.py --scoring --report           # Scoring perf report
 """
 
 from __future__ import annotations
@@ -73,6 +76,12 @@ CORPUS_EXTENSIONS = {
     CORPUS_MLKERNELCORPUS: "*.llir",
 }
 
+BEST_CONFIG_FILE = SCRIPT_DIR / "cmaes_results_full_retry" / "best_config.json"
+SCORING_BASELINE_FILE = SCRIPT_DIR / "scoring_baseline.json"
+SCORING_SCHED_BASELINE_FILE = SCRIPT_DIR / "scoring_sched_baseline.json"
+SCORING_REPORT_FILE = SCRIPT_DIR / "PERF_REPORT_SCORING.md"
+SCORING_SPILLS_FILE = SCRIPT_DIR / "scoring_spills.json"
+
 # Flags shared by every configuration. These are the environment the corpus is
 # measured in, not scheduler tuning: the static simulator that produces the warm
 # cycle counts, expert scheduling mode, and disabled post-RA scheduling. FP
@@ -91,6 +100,12 @@ COEXEC_FLAGS = [
     "--amdgpu-anti-hints-for-va-vdst",
 ]
 
+# Flags for the weighted cost model scoring mode.
+SCORING_FLAGS = [
+    "--amdgpu-coexec-use-scoring=1",
+    f"--amdgpu-sched-config={BEST_CONFIG_FILE}",
+]
+
 
 @dataclass
 class Config:
@@ -105,9 +120,11 @@ class Config:
 # Off  : base only, default scheduler, no anti-hints.
 # On   : base + CoExec scheduler + anti-hints.
 # Tuned: On + the per-test tuning flags recorded in each note.txt Flags section.
+# Scoring: On + weighted cost model with best known weights (no note.txt flags).
 CONFIG_OFF = Config("off", "Off", list(BASE_FLAGS), use_note_flags=False, strip_sched_strategy=True)
 CONFIG_ON = Config("on", "On", BASE_FLAGS + COEXEC_FLAGS, use_note_flags=False)
 CONFIG_TUNED = Config("tuned", "On+tuned", BASE_FLAGS + COEXEC_FLAGS, use_note_flags=True)
+CONFIG_SCORING = Config("scoring", "Scoring", BASE_FLAGS + COEXEC_FLAGS + SCORING_FLAGS, use_note_flags=False)
 
 # Columns of the perf report, left to right.
 REPORT_CONFIGS = [CONFIG_OFF, CONFIG_TUNED]
@@ -302,9 +319,16 @@ def run_llc(llc_path: Path, ll_file: Path, config: Config = REGRESSION_CONFIG, s
         return None, 0, str(e)
 
 
-def load_baseline(sched_only: bool = False) -> Dict[str, int]:
+def _baseline_path(sched_only: bool = False, scoring: bool = False) -> Path:
+    """Return the baseline file path for the given mode combination."""
+    if scoring:
+        return SCORING_SCHED_BASELINE_FILE if sched_only else SCORING_BASELINE_FILE
+    return SCHED_BASELINE_FILE if sched_only else BASELINE_FILE
+
+
+def load_baseline(sched_only: bool = False, scoring: bool = False) -> Dict[str, int]:
     """Load baseline warm cycle counts."""
-    baseline_file = SCHED_BASELINE_FILE if sched_only else BASELINE_FILE
+    baseline_file = _baseline_path(sched_only=sched_only, scoring=scoring)
     if not baseline_file.exists():
         return {}
     with open(baseline_file) as f:
@@ -353,15 +377,15 @@ def load_sched_perf_targets() -> Dict[str, int]:
     return targets
 
 
-def save_baseline(baseline: Dict[str, int], sched_only: bool = False) -> None:
+def save_baseline(baseline: Dict[str, int], sched_only: bool = False, scoring: bool = False) -> None:
     """Save baseline warm cycle counts."""
-    baseline_file = SCHED_BASELINE_FILE if sched_only else BASELINE_FILE
+    baseline_file = _baseline_path(sched_only=sched_only, scoring=scoring)
     with open(baseline_file, "w") as f:
         json.dump(baseline, f, indent=2, sort_keys=True)
         f.write("\n")
 
 
-def run_tests(verbose: bool = False, migration_target: bool = False, sched_only: bool = False, user_flags: Optional[List[str]] = None, corpus: Optional[str] = None) -> List[TestResult]:
+def run_tests(verbose: bool = False, migration_target: bool = False, sched_only: bool = False, user_flags: Optional[List[str]] = None, corpus: Optional[str] = None, scoring: bool = False) -> List[TestResult]:
     """Run all tests and return results."""
     llc_path = get_llc_path()
     if migration_target:
@@ -370,13 +394,14 @@ def run_tests(verbose: bool = False, migration_target: bool = False, sched_only:
         else:
             baseline = load_migration_targets()
     else:
-        baseline = load_baseline(sched_only=sched_only)
+        baseline = load_baseline(sched_only=sched_only, scoring=scoring)
     test_files = find_test_files(corpus=corpus)
 
     if not test_files:
         print("No test files found!")
         return []
 
+    config = CONFIG_SCORING if scoring else REGRESSION_CONFIG
     results = []
 
     for corpus_name, ll_file in test_files:
@@ -385,7 +410,7 @@ def run_tests(verbose: bool = False, migration_target: bool = False, sched_only:
             print(f"Running: {test_name}...", end=" ", flush=True)
 
         start = time.monotonic()
-        warm_cycles, spill_count, error = run_llc(llc_path, ll_file, REGRESSION_CONFIG, sched_only=sched_only, user_flags=user_flags)
+        warm_cycles, spill_count, error = run_llc(llc_path, ll_file, config, sched_only=sched_only, user_flags=user_flags)
         elapsed = time.monotonic() - start
         baseline_cycles = baseline.get(test_name)
 
@@ -459,28 +484,29 @@ def print_summary(results: List[TestResult], migration_target: bool = False, sch
                 print(f"  {r.name}: {r.error}")
 
 
-def update_baseline(results: List[TestResult], existing_baseline: Dict[str, int], sched_only: bool = False) -> None:
+def update_baseline(results: List[TestResult], existing_baseline: Dict[str, int], sched_only: bool = False, scoring: bool = False) -> None:
     """Update baseline with current results, preserving entries for corpora not being tested."""
     baseline = dict(existing_baseline)
     for r in results:
         if r.warm_cycles is not None:
             baseline[r.name] = r.warm_cycles
-    save_baseline(baseline, sched_only=sched_only)
-    baseline_name = "sched_baseline.json" if sched_only else "baseline.json"
+    save_baseline(baseline, sched_only=sched_only, scoring=scoring)
+    baseline_name = _baseline_path(sched_only=sched_only, scoring=scoring).name
     updated = sum(1 for r in results if r.warm_cycles is not None)
     print(f"Updated {baseline_name} with {updated} entries ({len(baseline)} total).")
 
 
-def save_spills(results: List[TestResult], existing_spills: List[str], corpus: Optional[str] = None) -> None:
+def save_spills(results: List[TestResult], existing_spills: List[str], corpus: Optional[str] = None, scoring: bool = False) -> None:
     """Write kernels with vgpr spills to spills.json, preserving entries for corpora not being tested."""
     tested_corpora = set(resolve_corpora(corpus))
     preserved = [s for s in existing_spills if s.split("/", 1)[0] not in tested_corpora]
     new_spills = sorted(r.name for r in results if r.vgpr_spill_count > 0)
     merged = sorted(preserved + new_spills)
-    with open(SPILLS_FILE, "w") as f:
+    spills_file = SCORING_SPILLS_FILE if scoring else SPILLS_FILE
+    with open(spills_file, "w") as f:
         json.dump(merged, f, indent=2)
         f.write("\n")
-    print(f"Updated {SPILLS_FILE.name} with {len(new_spills)} spilling kernels ({len(merged)} total).")
+    print(f"Updated {spills_file.name} with {len(new_spills)} spilling kernels ({len(merged)} total).")
 
 
 def llc_version(llc_path: Path) -> str:
@@ -618,18 +644,20 @@ CORPUS_ON_CONFIG = {
 }
 
 
-def generate_report(verbose: bool = False, user_flags: Optional[List[str]] = None, corpus: Optional[str] = None) -> int:
+def generate_report(verbose: bool = False, user_flags: Optional[List[str]] = None, corpus: Optional[str] = None, scoring: bool = False) -> int:
     """Run every corpus file under Off / On(+tuned) and write perf report(s).
 
     --report              -> runs all corpora, writes PERF_REPORT.md
     --report --corpus X   -> runs corpus X, writes PERF_REPORT_X.md
+    --report --scoring    -> runs all corpora with scoring config, writes PERF_REPORT_SCORING.md
     """
     llc_path = get_llc_path()
     corpora = resolve_corpora(corpus)
     llc_ver = llc_version(llc_path)
 
     corpus_label = ", ".join(corpora)
-    print(f"Generating perf report (corpora: {corpus_label})...")
+    mode_label = " (scoring)" if scoring else ""
+    print(f"Generating perf report{mode_label} (corpora: {corpus_label})...")
     print(f"LLC: {llc_path}")
     print()
 
@@ -645,7 +673,10 @@ def generate_report(verbose: bool = False, user_flags: Optional[List[str]] = Non
             print(f"  No test files found for corpus {c}, skipping.")
             continue
 
-        on_config = CORPUS_ON_CONFIG[c]
+        if scoring:
+            on_config = CONFIG_SCORING
+        else:
+            on_config = CORPUS_ON_CONFIG[c]
         on_key = on_config.key
         report_configs = [CONFIG_OFF, on_config]
 
@@ -685,13 +716,17 @@ def generate_report(verbose: bool = False, user_flags: Optional[List[str]] = Non
         # Single corpus: write PERF_REPORT_<corpus>.md
         c = corpus
         rows_by_source, on_ratios = corpus_data[c]
-        report_file = _report_file_for_corpus(c)
-        on_config = CORPUS_ON_CONFIG[c]
+        if scoring:
+            report_file = SCORING_REPORT_FILE
+            on_config = CONFIG_SCORING
+        else:
+            report_file = _report_file_for_corpus(c)
+            on_config = CORPUS_ON_CONFIG[c]
         _write_report(report_file, c, on_config, rows_by_source, on_ratios,
-                      llc_ver, f" --corpus {c}")
+                      llc_ver, f" --corpus {c}" + (" --scoring" if scoring else ""))
     else:
-        # All corpora: write combined PERF_REPORT.md with corpus sections
-        report_file = REPORT_FILE
+        # All corpora: write combined report
+        report_file = SCORING_REPORT_FILE if scoring else REPORT_FILE
         lines = []
         lines.append("# AMDGPU CoExec Scheduler Perf Report")
         lines.append("")
@@ -722,7 +757,7 @@ def generate_report(verbose: bool = False, user_flags: Optional[List[str]] = Non
             if c not in corpus_data:
                 continue
             rows_by_source, on_ratios = corpus_data[c]
-            on_config = CORPUS_ON_CONFIG[c]
+            on_config = CONFIG_SCORING if scoring else CORPUS_ON_CONFIG[c]
             on_key = on_config.key
             on_label = on_config.label
             all_on_ratios.extend(on_ratios)
@@ -783,10 +818,10 @@ def generate_report(verbose: bool = False, user_flags: Optional[List[str]] = Non
             if c not in corpus_data:
                 continue
             rows_by_source, on_ratios = corpus_data[c]
-            on_config = CORPUS_ON_CONFIG[c]
-            per_corpus_file = _report_file_for_corpus(c)
+            on_config = CONFIG_SCORING if scoring else CORPUS_ON_CONFIG[c]
+            per_corpus_file = SCORING_REPORT_FILE if scoring else _report_file_for_corpus(c)
             _write_report(per_corpus_file, c, on_config, rows_by_source,
-                          on_ratios, llc_ver, f" --corpus {c}")
+                          on_ratios, llc_ver, f" --corpus {c}" + (" --scoring" if scoring else ""))
 
     return 0
 
@@ -813,6 +848,8 @@ def main():
                         help="Extra llc flag applied to every kernel run (repeatable).")
     parser.add_argument("--report", action="store_true",
                         help="Run Off/On(+tuned) for every kernel and write PERF_REPORT.md")
+    parser.add_argument("--scoring", action="store_true",
+                        help="Use weighted cost model with best known weights")
     args = parser.parse_args()
 
     if args.migration_target and args.corpus == CORPUS_MLKERNELCORPUS:
@@ -829,7 +866,7 @@ def main():
         return 0
 
     if args.report:
-        return generate_report(verbose=args.verbose, user_flags=args.llc_flags, corpus=args.corpus)
+        return generate_report(verbose=args.verbose, user_flags=args.llc_flags, corpus=args.corpus, scoring=args.scoring)
 
     corpora = resolve_corpora(args.corpus)
     corpus_label = ", ".join(corpora)
@@ -840,35 +877,38 @@ def main():
 
     # --update updates both baselines, ignoring --sched-only
     if args.update or args.update_on_pass:
-        existing_baseline = load_baseline(sched_only=False)
-        existing_sched_baseline = load_baseline(sched_only=True)
+        existing_baseline = load_baseline(sched_only=False, scoring=args.scoring)
+        existing_sched_baseline = load_baseline(sched_only=True, scoring=args.scoring)
+        spills_file = SCORING_SPILLS_FILE if args.scoring else SPILLS_FILE
         existing_spills = []
-        if SPILLS_FILE.exists():
-            with open(SPILLS_FILE) as f:
+        if spills_file.exists():
+            with open(spills_file) as f:
                 existing_spills = json.load(f)
 
-        print(f"Baseline: {BASELINE_FILE}")
+        baseline_file = _baseline_path(sched_only=False, scoring=args.scoring)
+        print(f"Baseline: {baseline_file}")
         print()
-        results = run_tests(verbose=args.verbose, migration_target=args.migration_target, sched_only=False, user_flags=args.llc_flags, corpus=args.corpus)
+        results = run_tests(verbose=args.verbose, migration_target=args.migration_target, sched_only=False, user_flags=args.llc_flags, corpus=args.corpus, scoring=args.scoring)
         print_summary(results, migration_target=args.migration_target, sched_only=False)
         all_passed = all(r.passed for r in results)
 
         print(f"\nRunning sched-only tests...")
-        print(f"Baseline: {SCHED_BASELINE_FILE}")
+        sched_baseline_file = _baseline_path(sched_only=True, scoring=args.scoring)
+        print(f"Baseline: {sched_baseline_file}")
         print(f"Mode: sched-only (--amdgpu-static-sim-measure-sched=1)")
         print()
-        sched_results = run_tests(verbose=args.verbose, migration_target=args.migration_target, sched_only=True, user_flags=args.llc_flags, corpus=args.corpus)
+        sched_results = run_tests(verbose=args.verbose, migration_target=args.migration_target, sched_only=True, user_flags=args.llc_flags, corpus=args.corpus, scoring=args.scoring)
         print_summary(sched_results, migration_target=args.migration_target, sched_only=True)
         sched_all_passed = all(r.passed for r in sched_results)
 
         if args.update:
-            update_baseline(results, existing_baseline, sched_only=False)
-            update_baseline(sched_results, existing_sched_baseline, sched_only=True)
-            save_spills(results, existing_spills, corpus=args.corpus)
+            update_baseline(results, existing_baseline, sched_only=False, scoring=args.scoring)
+            update_baseline(sched_results, existing_sched_baseline, sched_only=True, scoring=args.scoring)
+            save_spills(results, existing_spills, corpus=args.corpus, scoring=args.scoring)
         elif args.update_on_pass and all_passed and sched_all_passed:
-            update_baseline(results, existing_baseline, sched_only=False)
-            update_baseline(sched_results, existing_sched_baseline, sched_only=True)
-            save_spills(results, existing_spills, corpus=args.corpus)
+            update_baseline(results, existing_baseline, sched_only=False, scoring=args.scoring)
+            update_baseline(sched_results, existing_sched_baseline, sched_only=True, scoring=args.scoring)
+            save_spills(results, existing_spills, corpus=args.corpus, scoring=args.scoring)
 
         return 0 if (all_passed and sched_all_passed) else 1
 
@@ -877,15 +917,17 @@ def main():
         if args.migration_target:
             print(f"Baseline: Sched Perf targets from note.txt files")
         else:
-            print(f"Baseline: {SCHED_BASELINE_FILE}")
+            print(f"Baseline: {_baseline_path(sched_only=True, scoring=args.scoring)}")
         print(f"Mode: sched-only (--amdgpu-static-sim-measure-sched=1)")
     elif args.migration_target:
         print(f"Baseline: migration targets from note.txt files")
     else:
-        print(f"Baseline: {BASELINE_FILE}")
+        print(f"Baseline: {_baseline_path(sched_only=False, scoring=args.scoring)}")
+    if args.scoring:
+        print(f"Mode: scoring (weighted cost model)")
     print()
 
-    results = run_tests(verbose=args.verbose, migration_target=args.migration_target, sched_only=args.sched_only, user_flags=args.llc_flags, corpus=args.corpus)
+    results = run_tests(verbose=args.verbose, migration_target=args.migration_target, sched_only=args.sched_only, user_flags=args.llc_flags, corpus=args.corpus, scoring=args.scoring)
     print_summary(results, migration_target=args.migration_target, sched_only=args.sched_only)
 
     all_passed = all(r.passed for r in results)
