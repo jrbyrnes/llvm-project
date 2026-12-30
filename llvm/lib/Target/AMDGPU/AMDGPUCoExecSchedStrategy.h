@@ -453,36 +453,36 @@ private:
 /// tryCandidateCoexec: higher-priority heuristics get exponentially larger
 /// weights so that a single decision at a high tier dominates all lower tiers.
 struct CoExecScoreWeights {
-  double BiasPhysReg = 1264243216954.53;
-  double RegExcess = 17072474855698.068;
-  double Stall = 160294428824850.9;
+  double BiasPhysReg = 23750033968.04047;
+  double RegExcess = 2.595675229527008e+17;
+  double Stall = 1.0625993608878796e+16;
   // Per-source stall sub-scores (additive with the aggregate Stall weight)
-  double StallRAWVdst = 1.7115135022344924e-25;
-  double StallWARVdst = 1.9238646802075732e-24;
-  double StallBuffer = 4.424999883609355e-35;
-  double MissedSlots = 3831137715592900.5;
-  double MemoryPipeline = 804946193712.3442;
-  double CoexecSlotAvoid = 362210576.1386687;
-  double CoexecSlotPrefer = 120975247188.31592;
+  double StallRAWVdst = 2.741526887270708e-28;
+  double StallWARVdst = 5.323202298773483e-24;
+  double StallBuffer = 6.252819567979353e-26;
+  double MissedSlots = 6.839270620130619e+16;
+  double MemoryPipeline = 4387605435121.1772;
+  double CoexecSlotAvoid = 6134944466.963425;
+  double CoexecSlotPrefer = 401708273.59049875;
   // ShadowMix sub-scores
-  double ShadowMixDemandSatisfied = 581877655.4300579;
-  double ShadowMixDirectEnable = 190730.56167237952;
-  double ShadowMixLookahead = 22391653.75681444;
-  double ShadowMixGreedy = 1090383234.1780932;
+  double ShadowMixDemandSatisfied = 2809322.2233757046;
+  double ShadowMixDirectEnable = 6.137238614355974;
+  double ShadowMixLookahead = 18029279.06192482;
+  double ShadowMixGreedy = 2592.4430243924967;
   // CriticalResource sub-scores
-  double CritResource = 38038277.44647459;
-  double CritResourceWMMAPrio = 23814779.90772213;
+  double CritResource = 2434552.0611806056;
+  double CritResourceWMMAPrio = 267365691696.25623;
   // CriticalResourceDep sub-scores
-  double CritResourceDep = 359960.5783356829;
-  double CritResourceDepLoopCarried = 3847774336.513508;
+  double CritResourceDep = 764.1763474894393;
+  double CritResourceDepLoopCarried = 35352204266.94075;
   // CriticalResourcePrio
-  double CritResourcePrio = 11.538222201065185;
+  double CritResourcePrio = 33.248034360612984;
   // Lower-priority heuristics
-  double Cluster = 3843769.3282874096;
-  double Weak = 668851.2311778505;
-  double RegMax = 4709.475531544846;
-  double Latency = 3.3436936872758365e-05;
-  double NodeOrder = 0.012109978613282718;
+  double Cluster = 1253470.472369764;
+  double Weak = 3571.6316777026373;
+  double RegMax = 88625.38089842754;
+  double Latency = 4.620032542059395e-08;
+  double NodeOrder = 0.000623140172271667;
 };
 
 /// Per-candidate score accumulator used by the scoring path.
